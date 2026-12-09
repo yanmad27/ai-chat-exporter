@@ -13,7 +13,7 @@ AI Chat Exporter is a Chrome extension that exports ChatGPT conversations you ch
 
 ## What the extension does
 
-When you click the extension icon and choose an export, the extension runs a script in the active tab (using the `activeTab` and `scripting` permissions, only after your click). The script makes read-only `GET` requests to the origin of the tab you are on, using your existing session (`credentials: 'same-origin'`, as the page itself would send). Redirects are refused (`redirect: 'error'`).
+When you click the extension icon on a ChatGPT page (any page on `https://chatgpt.com` or `https://chat.openai.com`, not only a conversation), the extension injects its script into the active tab (using the `activeTab` and `scripting` permissions, only after your click) and asks it whether a bulk export is already running, so the popup can reattach to it. That check makes no network request, and on other sites nothing is injected. Requests are made only when you open the conversation list or choose an export. The script makes read-only `GET` requests to the origin of the tab you are on, using your existing session (`credentials: 'same-origin'`, as the page itself would send). Redirects are refused (`redirect: 'error'`).
 
 **Single export** (the open conversation):
 
@@ -25,7 +25,7 @@ When you click the extension icon and choose an export, the extension runs a scr
 **Multi-select (bulk) export** (conversations you select in a list):
 
 1. `/api/auth/session` to obtain the access token.
-2. `/backend-api/conversations?offset=…&limit=28&order=updated` to list your conversations (ids, titles and dates) so you can choose which to export. A page of the list is fetched when you open the list and each time you ask for more.
+2. `/backend-api/conversations?offset=…&limit=28&order=updated` to list your conversations (ids, titles and dates) so you can choose which to export. A page of the list is fetched when you open the select view and each time you ask for more.
 3. `/backend-api/conversation/<id>` once for each conversation you selected, one at a time, with a pause of about 500 ms between conversations and a back-off (honouring `Retry-After`) when ChatGPT answers with a rate-limit or server error.
 4. The selected conversations are converted in the tab and packed into a single ZIP (one file per conversation plus `index.md` and `index.json`), which is saved through a normal browser download.
 

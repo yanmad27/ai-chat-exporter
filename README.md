@@ -30,8 +30,16 @@ keeps the technical code, such as `conversation-http-403`, and counts under **De
 
 ## Multi-select export
 
-On a supported page the popup has a **Select conversations…** button. It opens a searchable list of
-your conversations with checkboxes, **select all loaded** and **load more**.
+Multi-select export works from any page on `https://chatgpt.com` or `https://chat.openai.com`, not only
+conversation pages (single export still needs an open conversation). On the ChatGPT home page or any
+other non-conversation page the popup shows a full-width **Select conversations…** button; on a
+conversation page it shows a **Select conversations…** link under the single-export buttons. The
+button opens a searchable list of your conversations with checkboxes, **select all loaded** and
+**load more**. On other sites the button is not shown.
+
+Opening the popup on a supported page injects the exporter and asks it whether an export is already
+running or finished, so the popup can reattach to it. That check makes no network request; requests
+happen only when you open the list or start an export.
 
 1. Click the toolbar icon on a chatgpt.com page and choose **Select conversations…**.
 2. Tick the conversations you want (search, select all loaded, load more as needed).
@@ -93,7 +101,9 @@ http(s)/mailto.
 
 `activeTab` + `scripting` only; **no host permissions** and no always-on content
 script. The extractor is injected into the current tab only after you click the
-toolbar button, and only if the tab URL matches a registered provider. This is
+toolbar button (opening the popup on a supported page injects it, with no network request), and only if
+the tab URL matches a registered provider (any page on the supported origins for multi-select; an open
+conversation for single export). This is
 narrower than a matched content script, which would run on every ChatGPT page load.
 
 The backend requests go only to the tab's own origin (`chatgpt.com` / `chat.openai.com`), using

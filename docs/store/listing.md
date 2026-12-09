@@ -19,7 +19,7 @@ How it works
 • Open a conversation on chatgpt.com (or chat.openai.com).
 • Click the extension icon.
 • Choose Markdown or JSON. A file downloads.
-• To export several: choose "Select conversations…", tick the ones you want (search, select all loaded, load more), and export them as a .zip. The ZIP has one file per conversation plus an index (index.md and index.json). You can cancel at any time and still get what was exported so far.
+• To export several: choose "Select conversations…", tick the ones you want (search, select all loaded, load more), and export them as a .zip. The ZIP has one file per conversation plus an index (index.md and index.json). You can cancel; while the tab stays open you get a ZIP of what was already exported.
 
 Why you may like it
 • Private by design: no accounts, no analytics, no servers. Nothing is sent to the developer.
@@ -45,9 +45,9 @@ Export user-selected ChatGPT conversations to local Markdown or JSON files, indi
 
 ## Permission justifications
 
-**activeTab** — Grants temporary access to the tab the user is on, only after they click the extension icon, so the exporter can run in that tab. The extension has no background process and does nothing on other tabs. A multi-select export runs inside the open tab (not in a background process) and stops if the tab is reloaded, navigated away from or closed.
+**activeTab** — Grants temporary access to the tab the user is on, only after they click the extension icon, so the exporter can run in that tab. Opening the popup on a ChatGPT page injects the exporter and checks whether an export is already running (no network request); on other sites nothing is injected. The extension has no background process and does nothing on other tabs. A multi-select export runs inside the open tab (not in a background process) and stops if the tab is reloaded, navigated away from or closed.
 
-**scripting** — Used with `chrome.scripting.executeScript` to inject the bundled exporter script (`content.js`) into the active tab after the user clicks, and to call its entry points: export the open conversation, list conversations, and run, cancel and report on a multi-select export in the tab. Only packaged code is injected.
+**scripting** — Used with `chrome.scripting.executeScript` to inject the bundled exporter script (`content.js`) into the active tab after the user clicks the icon on a supported ChatGPT page, and to call its entry points: export the open conversation, list conversations, and run, cancel and report on a multi-select export in the tab. Only packaged code is injected.
 
 **Host / remote access** — The extension requests no host permissions. The injected script runs in the page and makes same-origin `GET` requests to the site the user is on, `https://chatgpt.com` or `https://chat.openai.com`, using the user's existing session: `/api/auth/session` (access token), `/backend-api/conversations?offset=…&limit=28&order=updated` (the list of conversations: ids, titles, dates, so the user can choose) and `/backend-api/conversation/<id>` (each conversation the user asked to export). The access token is held in memory in the tab (for a single export, one load; for a multi-select export, only while it runs), sent only back to that same origin, and dropped when the export finishes, is cancelled or fails. Requests use `credentials: 'same-origin'` and `redirect: 'error'`. No other host is contacted. There is no `downloads` permission: the ZIP downloads like a normal page download.
 
