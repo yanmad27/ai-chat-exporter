@@ -69,7 +69,7 @@ describe('dom probe v2', () => {
   it('(9) shape filter blocks emails, filenames, uuid-like names, hosts; repeated slugs print by design', () => {
     const msgs = ['Hello secret merger text', 'Reply about zqreport', 'third one', 'fourth one', 'fifth one'];
     const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
-    document.documentElement.innerHTML = `<body><main>${many(100, () => '<span class="alice@example.com">m</span>')}${many(3, () => '<b data-testid="file-chip-report.xlsx">m</b>')}${many(6, () => `<i class="${UUID} c${UUID.slice(0, 8)}">m</i>`)}<div class="list yan-madison-zq">${msgs.map((m) => `<article class="yan-madison-zq" title="${m}">${m}</article>`).join('')}</div><iframe src="https://secret-project.example:8443/x?y"></iframe></main></body>`;
+    document.documentElement.innerHTML = `<body><main><div>${many(100, () => '<span class="alice@example.com">m</span>')}${many(3, () => '<b data-testid="file-chip-report.xlsx">m</b>')}${many(6, () => `<i class="${UUID} c${UUID.slice(0, 8)}">m</i>`)}</div><div class="list yan-madison-zq">${msgs.map((m) => `<article class="yan-madison-zq" title="${m}">${m}</article>`).join('')}</div><iframe src="https://secret-project.example:8443/x?y"></iframe></main></body>`;
     const out = probe(document, `/g/g-secretgpt-name/c/${UUID}`);
     if (process.env.PROBE_OUT9) writeFileSync(process.env.PROBE_OUT9, out);
     const low = out.toLowerCase();
@@ -94,7 +94,7 @@ describe('dom probe v2', () => {
   });
 
   it('(11) prints app-like names verbatim', () => {
-    document.documentElement.innerHTML = '<body><main>' + Array.from({ length: 6 }, (_, i) => `<article data-testid="conversation-turn-${i}" data-message-author-role="${i % 2 ? 'assistant' : 'user'}" class="flex markdown prose">Text number ${i}</article>`).join('') + '</main></body>';
+    document.documentElement.innerHTML = '<body><main><div>' + Array.from({ length: 6 }, (_, i) => `<article data-testid="conversation-turn-${i}" data-message-author-role="${i % 2 ? 'assistant' : 'user'}" class="flex markdown prose">Text number ${i}</article>`).join('') + '</div></main></body>';
     const out = probe();
     expect(out).toContain('data-message-author-role=user');
     expect(out).toContain('data-testid=conversation-turn-0');
@@ -110,5 +110,30 @@ describe('dom probe v2', () => {
     expect(out).toContain('deepest element holding >=60%');
     expect(out.split('\n').length).toBeLessThanOrEqual(400);
     if (process.env.PROBE_OUT) writeFileSync(process.env.PROBE_OUT, out);
+  });
+});
+
+describe('dom probe v2 ranking repairs', () => {
+  it('repro 1: short mixed thread (no repeated signature) is a thread hypothesis in the top 3', () => {
+    document.documentElement.innerHTML = '<body><main><div class="t"><section data-user="1">Question text here</section><article data-assistant="1"><div class="md"><p>Para one</p><ul><li>a item</li></ul><p>Para two</p><pre><code>c = 1</code></pre></div></article></div><div class="comp"><button>Send</button><button>Attach</button></div></main></body>';
+    const out = probe();
+    const sec = out.split('=== candidates OUTSIDE')[0];
+    expect(sec).toContain('kind=thread hypothesis');
+    const first = sec.split('--- main #1:')[1].split('--- main #2:')[0];
+    expect(first).toContain('textChildren=2 of children=2');
+    expect(first).toContain('kind=thread hypothesis');
+    expect(sec).toContain('penalized');
+  });
+  it('repro 2: mixed-tag alternation beats main; main is never a candidate', () => {
+    const t = Array.from({ length: 6 }, (_, i) => (i % 2 ? `<article data-assistant="1">Assistant reply ${i} with text</article>` : `<section data-user="1">User asks ${i}</section>`)).join('');
+    document.documentElement.innerHTML = `<body><main><div>Page title text</div><div class="content">${t}<form><button>Send</button><button>Attach</button></form></div></main></body>`;
+    const out = probe();
+    if (process.env.PROBE_OUT2) writeFileSync(process.env.PROBE_OUT2, out);
+    const g = top(out);
+    expect(g).toContain('alternating=yes');
+    expect(g).toContain('textChildren=7 of children=7');
+    expect(g).toContain('kind=alternating thread');
+    expect(out).not.toMatch(/--- main #\d: textChildren=\d+ of children=\d+ [^\n]*\nparent: main\n/);
+    expect(out).toContain('@');
   });
 });
