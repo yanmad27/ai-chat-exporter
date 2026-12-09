@@ -11,7 +11,7 @@ On click, the popup injects the bundled script into the active chatgpt.com tab (
 world). The script first loads the conversation from ChatGPT's own backend, the same two
 same-origin requests the web app makes, using your existing session:
 
-1. `GET /api/auth/session` (credentials included) to obtain the session `accessToken`.
+1. `GET /api/auth/session` (same-origin credentials) to obtain the session `accessToken`.
 2. `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>`, where `<id>` is the
    path segment after `/c/` of the open tab.
 

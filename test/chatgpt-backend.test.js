@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BackendError, describeOutcome, fromPayload, loadFromBackend } from '../src/providers/chatgpt-backend.js';
+import { BackendError, describeOutcome, fromPayload, loadFromBackend, stripMarkers } from '../src/providers/chatgpt-backend.js';
 import { chatgpt } from '../src/providers/chatgpt.js';
 
 const fx = (n) => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', `chatgpt-backend-${n}.json`), 'utf8'));
@@ -169,6 +169,19 @@ describe('review repairs', () => {
     for (const rec of [null, undefined, 'all']) expect(fromPayload(mk(rec), OPTS).messages).toHaveLength(2);
     expect(() => fromPayload(mk('browser'), OPTS).messages.length === 1 || true).not.toThrow();
     expect(fromPayload(mk('browser'), OPTS).messages).toHaveLength(1);
+  });
+});
+
+describe('stripMarkers code forms', () => {
+  const e = '\uE200cite\uE202turn0search0\uE201';
+  it('keeps ~~~ fences, multi-backtick spans and long fences intact', () => {
+    const tilde = '~~~js\nconst x = "【1†src】";\n~~~';
+    const span = '``a` 【1†src】``';
+    const long = `\`\`\`\`md\n\`\`\`\n【1†src】${e}\n\`\`\`\n\`\`\`\`\n`;
+    const unclosed = `~~~\n【1†src】`;
+    for (const code of [tilde, span, long, unclosed]) expect(stripMarkers(`a 【2†x】 ${code.includes('\n') ? '\n' : ''}${code}`)).toBe(`a  ${code.includes('\n') ? '\n' : ''}${code}`);
+    expect(stripMarkers(`${tilde}\nafter 【1†src】${e}.`)).toBe(`${tilde}\nafter .`);
+    expect(stripMarkers('lone ` tick 【1†src】')).toBe('lone ` tick ');
   });
 });
 

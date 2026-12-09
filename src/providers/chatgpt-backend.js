@@ -62,15 +62,50 @@ export async function loadFromBackend(location, fetchImpl = globalThis.fetch, op
 // entity, image_group, navlist; and 【n[:m]†label】 source markers. Anything else is left as is.
 const ENTITY = /\uE200(?:cite|filecite|entity|image_group|navlist)(?:\uE202[^\uE200-\uE203]*)*\uE201/g;
 const SOURCE = /【\d+(?::\d+)?†[^】]{0,80}】/g;
-const CODE = /(`{3,})[\s\S]*?(?:\1`*|$)|`[^`\n]+`/g;
-export function stripMarkers(s) {
+const clean = (t) => t.replace(ENTITY, '').replace(SOURCE, '');
+
+/** Strip markers from prose outside inline code spans (backtick run N closed by an exact run of N). */
+function stripProse(t) {
+  const runs = [...t.matchAll(/`+/g)];
   let out = '';
   let last = 0;
-  for (const m of s.matchAll(CODE)) {
-    out += s.slice(last, m.index).replace(ENTITY, '').replace(SOURCE, '') + m[0];
-    last = m.index + m[0].length;
+  for (let i = 0; i < runs.length; i++) {
+    const open = runs[i];
+    const close = runs.slice(i + 1).findIndex((r) => r[0].length === open[0].length);
+    if (close < 0) continue; // unmatched run is literal backticks
+    const end = runs[i + 1 + close];
+    out += clean(t.slice(last, open.index)) + t.slice(open.index, end.index + end[0].length);
+    last = end.index + end[0].length;
+    i += 1 + close;
   }
-  return out + s.slice(last).replace(ENTITY, '').replace(SOURCE, '');
+  return out + clean(t.slice(last));
+}
+
+/**
+ * Markers are removed from prose only. Code is left byte-for-byte: fenced blocks (``` or ~~~, length >= 3,
+ * closed by the same character with length >= the opener's; an unclosed fence runs to the end) and inline
+ * code spans.
+ */
+export function stripMarkers(text) {
+  let out = '';
+  let prose = '';
+  let fence = null;
+  for (const line of text.split(/(?<=\n)/)) {
+    const body = line.replace(/\r?\n$/, '');
+    if (fence) {
+      out += line;
+      const m = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(body);
+      if (m && m[1][0] === fence.ch && m[1].length >= fence.len) fence = null;
+      continue;
+    }
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(body);
+    if (m && !(m[1][0] === '`' && m[2].includes('`'))) {
+      out += stripProse(prose) + line;
+      prose = '';
+      fence = { ch: m[1][0], len: m[1].length };
+    } else prose += line;
+  }
+  return out + stripProse(prose);
 }
 
 const fence = (text, lang) => {
