@@ -47,6 +47,7 @@ window.chrome = {
 URL.createObjectURL = () => 'blob:demo';
 HTMLAnchorElement.prototype.click = () => {};
 addEventListener('load', () => setTimeout(() => { if (S.click) document.getElementById(S.click).click(); }, 100));
+addEventListener('load', () => setTimeout(() => { document.documentElement.dataset.h = Math.ceil(document.body.getBoundingClientRect().height); }, 600));
 </script>`;
   return html.replace('<script src="popup.js">', `${mock}<script src="popup.js">`);
 }
@@ -95,15 +96,19 @@ mkdirSync(shots, { recursive: true });
 SCENES.forEach((s, i) => {
   const dark = !!s.dark;
   writeFileSync(join(dist, `p${i}.html`), wrap(html, s.state).replace(dark ? 'popup.css' : '@@', 'popup-dark.css'));
+  // Measure the popup's real content height so the frame is exactly as tall as the popup would be.
+  const dom = execFileSync(chrome, [...flags, '--window-size=340,1000', '--dump-dom', `file://${join(dist, `p${i}.html`)}`], { encoding: 'utf8' });
+  const ph = Number(/data-h="(\d+)"/.exec(dom)?.[1]);
+  if (!ph || ph >= 600) throw new Error(`bad popup height for scene ${i}: ${ph}`);
+  console.log(`scene ${i} popup content height: ${ph}px`);
   const body = s.editor ? `<div class="side"><b>Documents</b><div class="on">weekend-hiking-trip.md</div></div><div class="editor">${MD}</div>`
     : s.page === 'blank' ? `<div class="chat" style="left:0;width:750px;padding:40px 60px"><h2>Example Domain</h2><p>This is a plain web page, not a chat. The extension reports that it cannot export here.</p></div>`
     : `<div class="side"><b>Chats</b><div class="on">${TITLE}</div><div>Garden watering schedule</div><div>Recipe ideas for dinner</div><div>Learning basic chess</div></div><div class="chat">${CHAT}</div>`;
   const url = s.page === 'blank' ? 'example.com' : s.editor ? 'notes — weekend-hiking-trip.md' : 'chat.example/c/demo';
   writeFileSync(join(tmp, `scene${i}.html`), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><body class="${dark ? 'dark' : ''}">
 <div class="win"><div class="bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><div class="url">${url}</div><div class="tool"><img src="icon.svg"></div></div>${body}</div>
-<div class="popup"><iframe id="f" src="dist/p${i}.html" style="height:480px"></iframe></div>
-<div class="caption"><img src="icon.svg">${s.caption}</div>
-<script>const f=document.getElementById('f');setTimeout(()=>{f.style.height=f.contentDocument.documentElement.scrollHeight+'px'},800);</script>`);
+<div class="popup"><iframe id="f" src="dist/p${i}.html" style="height:${ph}px"></iframe></div>
+<div class="caption"><img src="icon.svg">${s.caption}</div>`);
   shoot(`scene${i}.html`, join(shots, s.file), 1280, 800);
 });
 

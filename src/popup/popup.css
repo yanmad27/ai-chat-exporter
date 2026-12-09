@@ -27,7 +27,7 @@ p, h1, ul { margin: 0; padding: 0; }
 h1 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
 
 .context { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-  padding: 12px; min-height: 132px;
+  padding: 12px; min-height: 64px;
   display: flex; flex-direction: column; justify-content: center; }
 .eyebrow { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .title { margin-top: 4px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere;
@@ -47,7 +47,8 @@ h1 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
 .btn:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-.status { margin-top: 14px; min-height: 96px; }
+.status { margin: 0; }
+.status .progress, .status .result { margin-top: 14px; }
 .progress, .result { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface); }
 .progress { display: flex; align-items: center; gap: 10px; font-weight: 500; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border);
@@ -61,5 +62,6 @@ h1 { font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
 details { margin-top: 8px; font-size: 12px; }
 summary { cursor: pointer; width: fit-content; border-radius: 4px; }
 pre { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,.08);
-  font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 140px; overflow: auto; }
 [hidden] { display: none !important; }

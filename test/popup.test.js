@@ -139,3 +139,12 @@ it('status region is a polite live region; popup.html declares a stylesheet and 
   expect(html).toContain('type="button" id="md"');
   expect(html).toContain('href="popup.css"');
 });
+
+it('popup.css sizes to content: no fixed height on html/body/#app, details block scrolls', () => {
+  const css = read('popup.css');
+  for (const sel of ['html', 'body', '#app', 'main']) {
+    const rule = new RegExp(`(^|\\n)${sel.replace('#', '\\#')}\\s*\\{([^}]*)\\}`).exec(css);
+    if (rule) expect(rule[2]).not.toMatch(/(^|[\s;])(min-)?height\s*:\s*(?!auto\b)/);
+  }
+  expect(/\npre\s*\{[^}]*max-height:[^}]*overflow:\s*auto/.test(css)).toBe(true);
+});
