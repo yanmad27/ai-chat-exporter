@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "3685ec82357b1fec1cfe3ba3535ad247d48da36b",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "ai-chat-exporter",
+      "extra-files": [
+        { "type": "json", "path": "src/manifest.json", "jsonpath": "$.version" }
+      ]
+    }
+  }
+}
