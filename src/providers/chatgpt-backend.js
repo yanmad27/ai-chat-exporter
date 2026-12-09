@@ -5,6 +5,8 @@
 // loadFromBackend. It is used for one request and dropped. It is never returned, logged,
 // stored, or placed in errors/diagnostics. Errors carry a code only, never any text.
 
+import { normalizeTime } from '../core/bulk-export.js';
+
 const ORIGINS = new Set(['https://chatgpt.com', 'https://chat.openai.com']);
 
 export class BackendError extends Error {
@@ -55,6 +57,124 @@ export async function loadFromBackend(location, fetchImpl = globalThis.fetch, op
     try { payload = await res.json(); } catch { throw new BackendError('bad-payload'); }
   } finally { token = null; }
   return fromPayload(payload, { url: location.href, exportedAt: new Date().toISOString(), fallbackTitle: opts.fallbackTitle });
+}
+
+const ID_RE = /^[\w-]{1,128}$/;
+const TIMEOUT_MS = 30000;
+const PAGE_LIMIT = 28;
+
+/** Abort signal that fires on the parent signal or after `ms`. */
+function withTimeout(parent, ms) {
+  const c = new AbortController();
+  let timedOut = false;
+  const onParent = () => c.abort();
+  if (parent) { if (parent.aborted) c.abort(); else parent.addEventListener('abort', onParent, { once: true }); }
+  const t = setTimeout(() => { timedOut = true; c.abort(); }, ms);
+  return {
+    signal: c.signal,
+    timedOut: () => timedOut,
+    done: () => { clearTimeout(t); if (parent) parent.removeEventListener('abort', onParent); },
+  };
+}
+
+/**
+ * Bulk session for the page's own origin. The token is fetched lazily, lives only in this closure,
+ * is refreshed once on a 401 (a second 401 is code 'auth') and is dropped by close().
+ * No retry of 429/5xx here: the runner owns that. HTTP errors carry `status` and `retryAfter`.
+ * The list endpoint shape is UNVERIFIED against the live service; parsing is defensive.
+ */
+export function createBackendSession(location, { fetch: fetchImpl = globalThis.fetch, signal: sessionSignal } = {}) {
+  const origin = new URL(location.href).origin;
+  if (!ORIGINS.has(origin)) throw new BackendError('bad-origin');
+  let token = null;
+  let closed = false;
+
+  async function request(path, headers, opSignal) {
+    if (closed) throw new BackendError('closed');
+    const parents = [sessionSignal, opSignal].filter(Boolean);
+    const merged = new AbortController();
+    const fwd = () => merged.abort();
+    for (const p of parents) { if (p.aborted) merged.abort(); else p.addEventListener('abort', fwd, { once: true }); }
+    const t = withTimeout(merged.signal, TIMEOUT_MS);
+    try {
+      let res;
+      try {
+        res = await fetchImpl(`${origin}${path}`, { method: 'GET', credentials: 'same-origin', redirect: 'error', headers, signal: t.signal });
+      } catch (e) {
+        if (t.timedOut()) throw new BackendError('timeout');
+        if (merged.signal.aborted) throw new BackendError('aborted');
+        throw new BackendError(e instanceof TypeError ? 'network' : 'unexpected');
+      }
+      if (res.type === 'opaqueredirect' || res.redirected) throw new BackendError('redirect');
+      if (!res.ok) {
+        const err = new BackendError(`http-${res.status}`);
+        err.status = res.status;
+        err.retryAfter = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Retry-After') : null;
+        throw err;
+      }
+      try { return await res.json(); } catch {
+        if (t.timedOut()) throw new BackendError('timeout');
+        if (merged.signal.aborted) throw new BackendError('aborted');
+        throw new BackendError('bad-payload');
+      }
+    } finally {
+      t.done();
+      for (const p of parents) p.removeEventListener('abort', fwd);
+    }
+  }
+
+  async function fetchToken(opSignal) {
+    token = null;
+    let s;
+    try { s = await request('/api/auth/session', { Accept: 'application/json' }, opSignal); } catch (e) {
+      if (e.code === 'http-401' || e.code === 'bad-payload') throw new BackendError('auth');
+      throw e;
+    }
+    if (closed) { token = null; throw new BackendError('closed'); } // close() ran during the await
+    token = s && typeof s.accessToken === 'string' && s.accessToken ? s.accessToken : null;
+    if (!token) throw new BackendError('auth');
+  }
+
+  async function authed(path, opSignal) {
+    for (let attempt = 0; ; attempt++) {
+      if (!token) await fetchToken(opSignal);
+      try {
+        return await request(path, { Accept: 'application/json', Authorization: `Bearer ${token}` }, opSignal);
+      } catch (e) {
+        if (e.code !== 'http-401') throw e;
+        token = null;
+        if (attempt >= 1) throw new BackendError('auth');
+      }
+    }
+  }
+
+  return {
+    async list({ offset = 0, limit = PAGE_LIMIT, signal } = {}) {
+      if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new BackendError('bad-request');
+      const p = await authed(`/backend-api/conversations?offset=${offset}&limit=${limit}&order=updated`, signal);
+      if (!p || typeof p !== 'object' || !Array.isArray(p.items)) throw new BackendError('list-bad-payload');
+      const items = [];
+      for (const r of p.items) {
+        if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !ID_RE.test(r.id)) continue;
+        items.push({
+          id: r.id,
+          title: typeof r.title === 'string' && r.title.trim() ? r.title.trim() : 'Untitled',
+          createTime: normalizeTime(r.create_time),
+          updateTime: normalizeTime(r.update_time),
+        });
+      }
+      if (p.items.length && !items.length) throw new BackendError('list-bad-payload');
+      const total = typeof p.total === 'number' && Number.isFinite(p.total) ? p.total : null;
+      const more = p.items.length >= limit && (total === null || offset + p.items.length < total);
+      return { items, nextOffset: more ? offset + p.items.length : null };
+    },
+    async load(id, { signal } = {}) {
+      if (typeof id !== 'string' || !ID_RE.test(id)) throw new BackendError('bad-id');
+      const payload = await authed(`/backend-api/conversation/${encodeURIComponent(id)}`, signal);
+      return fromPayload(payload, { url: `${origin}/c/${encodeURIComponent(id)}`, exportedAt: new Date().toISOString(), fallbackTitle: 'Untitled' });
+    },
+    close() { token = null; closed = true; },
+  };
 }
 
 // Citation markers, removed from assistant prose only (never user text, fenced code or inline code):

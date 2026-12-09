@@ -1,5 +1,5 @@
 import { htmlToMarkdown } from '../core/html-to-markdown.js';
-import { BackendError, loadFromBackend } from './chatgpt-backend.js';
+import { BackendError, createBackendSession, loadFromBackend } from './chatgpt-backend.js';
 
 // All ChatGPT-specific selectors live here so they are easy to update.
 const SELECTORS = {
@@ -176,6 +176,10 @@ export const chatgpt = {
       messages,
       diagnostics: { counts },
     };
+  },
+  /** Multi-select export: same-origin backend only, never the DOM. */
+  bulk: {
+    createSession: (location, opts) => createBackendSession(location, opts),
   },
   /**
    * Backend first (chatgpt.com's own conversation endpoint), DOM extract as fallback.
