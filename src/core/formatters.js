@@ -1,6 +1,5 @@
 /** @typedef {import('./registry.js').Conversation} Conversation */
 
-const LABEL = { user: 'User', assistant: 'Assistant' };
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 /**
@@ -20,18 +19,6 @@ export function sanitizeContent(content) {
   });
   if (open) out.push(open);
   return out.join('\n');
-}
-
-/** @param {Conversation} c */
-export function toMarkdown(c) {
-  const head = [`# ${c.title}`, '', `- Source: ${c.url}`, `- Provider: ${c.provider}`, `- Exported: ${c.exportedAt}`, '', '---'];
-  const body = c.messages.map((m) => `\n## ${LABEL[m.role] || m.role}\n\n${sanitizeContent(m.content)}\n`);
-  return `${head.join('\n')}\n${body.join('')}`.replace(/\n+$/, '\n');
-}
-
-/** @param {Conversation} c */
-export function toJSON(c) {
-  return JSON.stringify(c, null, 2) + '\n';
 }
 
 // ---------------------------------------------------------------------------------------------

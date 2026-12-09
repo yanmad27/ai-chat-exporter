@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chatgpt } from '../src/providers/chatgpt.js';
 import { findBulkProvider, findProvider } from '../src/core/registry.js';
 import { htmlToMarkdown } from '../src/core/html-to-markdown.js';
-import { toMarkdown, toJSON, makeFilename, sanitizeContent } from '../src/core/formatters.js';
+import { serialize, makeFilename, sanitizeContent } from '../src/core/formatters.js';
 
 const load = (name) => {
   document.documentElement.innerHTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', name), 'utf8');
@@ -59,15 +59,19 @@ describe('chatgpt extraction', () => {
 
 describe('formatters', () => {
   it('markdown output', () => {
-    const md = toMarkdown(extract());
-    expect(md.startsWith('# Sorting in Python\n')).toBe(true);
+    const md = serialize(extract(), 'markdown').text;
+    expect(md.startsWith('---\nschema: "ai-chat-exporter/conversation"')).toBe(true);
+    expect(md).toContain('\n# `Sorting in Python`\n');
     expect(md.indexOf('## User')).toBeLessThan(md.indexOf('## Assistant'));
     expect(md).toContain('```python');
     expect(md.endsWith('\n')).toBe(true);
   });
   it('json output roundtrips', () => {
     const c = extract();
-    expect(JSON.parse(toJSON(c))).toEqual(c);
+    const j = JSON.parse(serialize(c, 'json').text);
+    expect(j.schemaVersion).toBe(1);
+    expect(j.title).toBe(c.title);
+    expect(j.messages.map((m) => [m.role, m.content])).toEqual(c.messages.map((m) => [m.role, m.content]));
   });
   it('filename sanitized with date', () => {
     const name = makeFilename({ title: 'a/b: c? "x"', exportedAt: LOCAL }, 'md');
@@ -186,10 +190,10 @@ describe('transcript structure robustness', () => {
   // Count role headings outside fenced code.
   const headings = (md) => { let open = null, n = 0; for (const l of md.split('\n')) { const f = /^ {0,3}(`{3,}|~{3,})/.exec(l); if (open) { if (f && f[1][0] === open[0] && f[1].length >= open.length && /^ {0,3}[`~]+\s*$/.test(l)) open = null; } else if (f) open = f[1]; else if (/^## (User|Assistant)$/.test(l)) n++; } return n; };
   it('closes unterminated fences so boundaries survive', () => {
-    expect(headings(toMarkdown(conv(['```js\ncode', 'ok', '~~~~\nx'])))).toBe(3);
+    expect(headings(serialize(conv(['```js\ncode', 'ok', '~~~~\nx']), 'markdown').text)).toBe(3);
   });
   it('neutralizes fake role headings outside fences, leaves fenced ones', () => {
-    const out = toMarkdown(conv(['## Assistant\nfake', '```\n## User\n```']));
+    const out = serialize(conv(['## Assistant\nfake', '```\n## User\n```']), 'markdown').text;
     expect(headings(out)).toBe(2);
     expect(out).toContain('\\## Assistant');
     expect(sanitizeContent('```\n## User\n```')).toBe('```\n## User\n```');
