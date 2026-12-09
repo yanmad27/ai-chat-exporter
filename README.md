@@ -97,14 +97,19 @@ skeleton, plus where `pre`/`code` and lists sit. Text is only measured, never pr
 Privacy rules (the probe never prints text, `aria-label`, `title`, `alt`, `href`, `src`,
 `placeholder` or `value`):
 
-- `data-*` / `aria-*` / `role` attribute names only if the name occurs on at least 3 elements; rarer ones are counted.
-- Values: `role` only if it is a standard ARIA role; `data-*` / `aria-*` only if exactly one of
-  user, assistant, system, tool, true, false; anything else becomes a shape (`uuid`, `num`, `word`,
-  `text(length bucket)`).
-- `data-testid` values only if they look like `kebab-case[-N]` and the digit-stripped value occurs on at least 2 elements.
-- Class tokens only if on at least 5 elements and at most 40 chars; others are counted.
-- Standard HTML tag names; custom element names only if they occur at least twice.
-- The URL path as a shape (`/g/:seg/c/:seg`). Still review the output before sharing.
+- Names are printed only when repeated: `data-*` / `aria-*` attribute names on at least 3 elements, class
+  tokens on at least 5, `data-testid` values (kebab-case, digits stripped) on at least 2, custom element
+  tags at least twice. Everything else becomes an opaque per-run id such as `cls#7~2`, `data-#3~1`,
+  `testid#2~2`, `custom#1~2` (same name, same id; `~N` is a length bucket).
+- Identifier-shape filter on every printed name: at most 40 chars, no `@`, whitespace or `.` (except between
+  digits), no run of 6+ digits or 8+ hex chars. This blocks emails, file names and uuid/hash-like ids.
+- **Repeated app-like names (lowercase slugs) are printed by design**, so the turn path stays readable.
+  Read the output before pasting it anywhere.
+- Values: `role` only if a standard ARIA role; `data-*` / `aria-*` only if exactly one of user, assistant,
+  system, tool, true, false; anything else is a shape (`uuid`, `num`, `word`, `text(length bucket)`).
+- Text is only measured, as length buckets (no exact counts). The URL path is a shape (`/g/:seg/c/:seg`).
+  Iframes: counts only; a cross-origin host is shown only for chatgpt.com, openai.com,
+  oaiusercontent.com, oaistatic.com (registrable domain), otherwise `other`.
 
 The exact live ChatGPT Project URL shape is unconfirmed; URL matching accepts `/c/<id>` with up to two
 prefix segments (`/g/<gizmo-or-project>/c/<id>`, `/project/<x>/c/<id>`) and rejects `settings`, `gpts`,
