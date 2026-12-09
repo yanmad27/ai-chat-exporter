@@ -284,3 +284,31 @@ describe('dom probe privacy', () => {
     }
   });
 });
+
+describe('final repairs', () => {
+  const U = 'https://chatgpt.com/c/x';
+  const run = (html) => { document.body.innerHTML = html; return chatgpt.extract(document, { href: U }); };
+  const pairs = (c) => c.messages.map((m) => [m.role, m.content]);
+  it('wrapper article does not swallow turns (with and without role attrs)', () => {
+    expect(pairs(run('<article><section data-turn="user"><div data-message-author-role="user">Question</div></section><section data-turn="assistant"><p>Answer</p></section></article>')))
+      .toEqual([['user', 'Question'], ['assistant', 'Answer']]);
+    expect(pairs(run('<article><section data-turn="user">Question</section><section data-turn="assistant"><p>Answer</p></section></article>')))
+      .toEqual([['user', 'Question'], ['assistant', 'Answer']]);
+  });
+  it('several role elements in one article stay separate', () => {
+    expect(pairs(run('<article><div data-message-author-role="user">Q1</div><div data-message-author-role="assistant">A1</div><div data-message-author-role="user">Q2</div></article>')))
+      .toEqual([['user', 'Q1'], ['assistant', 'A1'], ['user', 'Q2']]);
+  });
+  it('wrapper with sr-only headings does not swallow turns', () => {
+    expect(pairs(run('<article><div><h5 class="sr-only">You said:</h5><p>Q</p></div><div><h6 class="sr-only">ChatGPT said:</h6><p>A</p></div></article>')))
+      .toEqual([['user', 'Q'], ['assistant', 'A']]);
+  });
+  it('keeps edit-mode user turn (form/textarea) but strips composer form', () => {
+    const c = run('<article data-turn="user"><h5 class="sr-only">You said:</h5><form><textarea>My edited question</textarea><button>Save</button></form></article><article data-turn="assistant">Answer</article><form data-testid="composer"><textarea>draft</textarea></form>');
+    expect(pairs(c)).toEqual([['user', 'My edited question'], ['assistant', 'Answer']]);
+  });
+  it('excludes nested other-role (tool) output from a turn', () => {
+    const c = run('<div data-message-author-role="assistant"><p>Answer</p><div data-message-author-role="tool">tool output</div></div>');
+    expect(pairs(c)).toEqual([['assistant', 'Answer']]);
+  });
+});

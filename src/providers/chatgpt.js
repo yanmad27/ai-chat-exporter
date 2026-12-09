@@ -43,14 +43,23 @@ const TURN_BOX = 'article, [data-testid^="conversation-turn"], [data-turn]';
 // Known chrome inside a turn. Deliberately NOT stripped: contenteditable (CodeMirror code, inline
 // edit text), [hidden] and sr-only inside .katex (TeX annotation), not-sr-only content.
 const NOISE = [
-  'button', '[role="toolbar"]', 'form', 'script', 'style', 'noscript',
+  'button', '[role="toolbar"]', 'script', 'style', 'noscript',
   '[data-testid*="composer"]', '[data-testid*="turn-action"]',
 ].join(',');
 
 /** Clone `el`, strip known chrome, and turn ARIA lists (rich cards, checklists) into real lists. */
-function cleanClone(el) {
+function cleanClone(el, role) {
   const c = el.cloneNode(true);
   c.querySelectorAll(NOISE).forEach((x) => x.remove());
+  // Only the composer form is chrome; edit-mode forms hold the user's text.
+  c.querySelectorAll('form').forEach((f) => {
+    if (f.matches('[data-testid*="composer"]') || f.querySelector('[data-testid*="composer"]')) f.remove();
+  });
+  c.querySelectorAll('textarea').forEach((t) => t.replaceWith(c.ownerDocument.createTextNode(t.value || t.textContent || '')));
+  // Nested messages of another role (e.g. tool output inside an assistant turn) are not this turn's text.
+  c.querySelectorAll('[data-message-author-role]').forEach((x) => {
+    if (x.getAttribute('data-message-author-role') !== role) x.remove();
+  });
   c.querySelectorAll('.sr-only').forEach((x) => { if (SAID.test(x.textContent || '')) x.remove(); });
   const doc = c.ownerDocument;
   for (const [sel, tag] of [['[role="list"]', 'ul'], ['[role="listitem"]', 'li']]) {
@@ -65,17 +74,27 @@ function cleanClone(el) {
 }
 
 function messageContent(el, role) {
-  const c = cleanClone(el);
+  const c = cleanClone(el, role);
   if (role === 'user') return userText(c); // verbatim: users type Markdown/code, so no escaping
   const blocks = topLevel(c, SELECTORS.assistantBody);
   return (blocks.length ? blocks : [c]).map(htmlToMarkdown).filter(Boolean).join('\n\n');
 }
 
-/** Outermost turn container (article / conversation-turn / data-turn) around el, else el itself. */
-function containerOf(el) {
-  let best = el.matches(TURN_BOX) ? el : null;
-  for (let a = el.parentElement; a; a = a.parentElement) if (a.matches(TURN_BOX)) best = a;
-  return best || el;
+const UNITS = '[data-turn], [data-testid^="conversation-turn"], [data-message-author-role], article';
+
+/**
+ * Nearest turn boundary around el (or el itself when `exact`), promoted to an enclosing
+ * article / conversation-turn / data-turn only while that wrapper holds no other independent turn.
+ */
+function containerOf(el, exact = false) {
+  if (exact) return el;
+  let box = el.closest(UNITS) || el;
+  for (let p = box.parentElement && box.parentElement.closest(TURN_BOX); p; p = p.parentElement && p.parentElement.closest(TURN_BOX)) {
+    const other = [...p.querySelectorAll(UNITS)].some((x) => !box.contains(x) && !x.contains(box));
+    if (other) break;
+    box = p;
+  }
+  return box;
 }
 
 /** Role from best evidence: data-turn > role attribute > sr-only/heading "You said"/"ChatGPT said". */
@@ -97,7 +116,11 @@ const STRATEGIES = [
   ['roleAttrs', (d) => [...d.querySelectorAll('[data-message-author-role]')]],
   ['dataTurn', (d) => [...d.querySelectorAll('[data-turn="user"], [data-turn="assistant"]')]],
   ['turnArticles', (d) => [...d.querySelectorAll('article[data-testid^="conversation-turn"], [data-testid^="conversation-turn"]')]],
-  ['srHeadings', (d) => saidHeadings(d).map((h) => h.closest(TURN_BOX) || h.parentElement).filter(Boolean)],
+  // A heading's box is its turn container only if that holds no other heading; else its parent.
+  ['srHeadings', (d) => saidHeadings(d).map((h) => {
+    const b = h.closest(TURN_BOX);
+    return b && saidHeadings(b).length === 1 ? containerOf(b) : h.parentElement;
+  }).filter(Boolean)],
 ];
 
 function findTurns(document) {
@@ -106,7 +129,7 @@ function findTurns(document) {
   for (const [name, find] of STRATEGIES) {
     const hits = find(document);
     counts[name] = hits.length;
-    boxes.push(...hits.map(containerOf));
+    boxes.push(...hits.map((h) => containerOf(h, name === 'srHeadings')));
   }
   boxes = [...new Set(boxes)];
   boxes = boxes.filter((b) => !boxes.some((o) => o !== b && o.contains(b)));
