@@ -8,7 +8,14 @@ const TOKEN = /(\d+)/g;
 const BLOCK_TAGS = new Set(['p', 'div', 'ul', 'ol', 'li', 'pre', 'blockquote', 'table', 'hr', 'section', 'article',
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
+/** Page text must never contain our placeholder delimiters. */
+const clean = (s) => s.replace(/[\uE000\uE001]/g, '');
+const ALNUM = /[\p{L}\p{N}]/u;
+const encodeUrl = (u) => clean(u).replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
+  .replace(/</g, '%3C').replace(/>/g, '%3E');
+
 function stash(ctx, s) {
+  if (ctx.inCell) s = s.replace(/\|/g, '\\|'); // keep GFM table cells intact
   ctx.stash.push(s);
   return `${ctx.stash.length - 1}`;
 }
@@ -31,12 +38,13 @@ export function detectLanguage(pre) {
 }
 
 function renderPre(pre, ctx) {
-  const code = ((pre.querySelector('code') || pre).textContent || '').replace(/\n$/, '');
+  const code = clean((pre.querySelector('code') || pre).textContent || '').replace(/\n$/, '');
   const fence = '`'.repeat(Math.max(3, maxRun(code) + 1));
   return `\n\n${stash(ctx, `${fence}${detectLanguage(pre)}\n${code}\n${fence}`)}\n\n`;
 }
 
-const escapeText = (s) => s.replace(/[\\*_[\]<>`]/g, '\\$&');
+const escapeText = (s) => clean(s).replace(/[\\*_[\]<>`~]|&(?=#?\w+;)/g, (m, off, str) =>
+  (m === '_' && ALNUM.test(str[off - 1] || '') && ALNUM.test(str[off + 1] || '') ? m : `\\${m}`));
 
 /** Escape block-level markers at the start of lines in plain paragraph text. */
 function escapeLineStart(s) {
@@ -81,8 +89,10 @@ function renderList(el, ctx) {
 }
 
 function renderTable(table, ctx) {
+  ctx.inCell = true;
   const rows = [...table.querySelectorAll('tr')].map((tr) =>
     [...tr.children].map((c) => renderChildren(c, ctx).trim().replace(/\|/g, '\\|').replace(/\n+/g, ' ')));
+  ctx.inCell = false;
   if (!rows.length) return '';
   const width = Math.max(...rows.map((r) => r.length));
   const line = (r) => `| ${[...r, ...Array(width - r.length).fill('')].join(' | ')} |`;
@@ -93,7 +103,7 @@ function renderTable(table, ctx) {
 function renderMath(node, ctx) {
   const ann = node.querySelector('annotation[encoding="application/x-tex"]');
   if (!ann) return null;
-  const tex = (ann.textContent || '').trim();
+  const tex = clean(ann.textContent || '').trim();
   if (node.classList.contains('katex-display')) return `\n\n${stash(ctx, `$$\n${tex}\n$$`)}\n\n`;
   return stash(ctx, `$${tex.replace(/\s*\n\s*/g, ' ')}$`);
 }
@@ -110,9 +120,9 @@ function render(node, ctx) {
     case 'script': case 'style': case 'button': case 'svg': return '';
     case 'pre': return renderPre(node, ctx);
     case 'code': {
-      const t = (node.textContent || '').replace(/\n/g, ' ');
+      const t = clean(node.textContent || '').replace(/\n/g, ' ');
       const f = '`'.repeat(maxRun(t) + 1);
-      const pad = /^`|`$/.test(t) ? ' ' : '';
+      const pad = /^`|`$/.test(t) || (t.startsWith(' ') && t.endsWith(' ') && t.trim()) ? ' ' : '';
       return stash(ctx, `${f}${pad}${t}${pad}${f}`);
     }
     case 'p': case 'div': case 'section': case 'article': {
@@ -135,13 +145,11 @@ function render(node, ctx) {
       const inner = renderChildren(node, ctx);
       const href = (node.getAttribute('href') || '').trim();
       if (!/^(https?:|mailto:)/i.test(href)) return inner;
-      const url = href.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
-        .replace(/</g, '%3C').replace(/>/g, '%3E');
-      return wrapInline(inner, '[', `](${url})`);
+      return wrapInline(inner, '[', `](${encodeUrl(href)})`);
     }
     case 'img': {
       const src = node.getAttribute('src') || '';
-      return /^https?:/i.test(src) ? `![${escapeText(node.getAttribute('alt') || '')}](${src.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : '';
+      return /^https?:/i.test(src) ? `![${escapeText(node.getAttribute('alt') || '')}](${encodeUrl(src)})` : '';
     }
     case 'table': return renderTable(node, ctx);
     default: return renderChildren(node, ctx);

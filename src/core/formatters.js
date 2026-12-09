@@ -39,7 +39,7 @@ const pad = (n) => String(n).padStart(2, '0');
 /** Filename: sanitized title (Unicode letters/digits kept) + local YYYY-MM-DD. */
 export function makeFilename(c, ext) {
   const slug = (c.title || 'conversation')
-    .normalize('NFC').replace(/[^\p{L}\p{N}\s._-]/gu, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-')
+    .normalize('NFC').replace(/[^\p{L}\p{N}\p{M}\s._-]/gu, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-')
     .replace(/^[.-]+|[.-]+$/g, '').slice(0, 60) || 'conversation';
   const d = new Date(c.exportedAt);
   return `${slug}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}`;

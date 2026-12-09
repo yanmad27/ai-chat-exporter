@@ -127,6 +127,33 @@ describe('converter fidelity', () => {
   });
 });
 
+describe('round-3 fixes', () => {
+  const cell = (inner) => md(`<table><tr><th>h</th></tr><tr><td>${inner}</td></tr></table>`).split('\n')[2];
+  it('escapes pipes in code and math inside table cells', () => {
+    expect(cell('<code>a|b</code>')).toBe('| `a\\|b` |');
+    expect(cell('<span class="katex"><annotation encoding="application/x-tex">|x|</annotation></span>')).toBe('| $\\|x\\|$ |');
+    expect(cell('a|b')).toBe('| a\\|b |');
+  });
+  it('escapes entity-like ampersands and tildes', () => {
+    expect(md('<p>&amp;copy; and ~~literal~~ and R&amp;D</p>')).toBe('\\&copy; and \\~\\~literal\\~\\~ and R&D');
+  });
+  it('pads inline code that starts and ends with a space', () => {
+    expect(md('<p><code> x </code></p>')).toBe('`  x  `');
+  });
+  it('page text cannot collide with stash placeholders', () => {
+    expect(md('<p>a\uE0000\uE001b <code>X</code></p>')).toBe('a0b `X`');
+  });
+  it('keeps combining marks in filenames', () => {
+    expect(makeFilename({ title: 'हिन्दी', exportedAt: LOCAL }, 'md')).toBe('हिन्दी-2026-12-09.md');
+  });
+  it('encodes image URLs like link URLs', () => {
+    expect(md('<img src="https://e.com/a b(1).png" alt="x">')).toBe('![x](https://e.com/a%20b%281%29.png)');
+  });
+  it('does not escape intraword underscores', () => {
+    expect(md('<p>snake_case and _lead trail_</p>')).toBe('snake_case and \\_lead trail\\_');
+  });
+});
+
 describe('extraction extras', () => {
   it('exports all .markdown blocks of an assistant turn in order', () => {
     expect(extract().messages[3].content).toBe("You're welcome.\n\nSecond block.");
