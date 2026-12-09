@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeTime, parseRetryAfter, runBulk } from '../src/core/bulk-export.js';
+import { serialize } from '../src/core/formatters.js';
+import { sampleConversation } from '../tools/examples/generate.mjs';
 
 const conv = (title, text = 'body') => ({ provider: 'x', title, url: 'u', exportedAt: '2026-12-09T10:00:00.000Z', messages: [{ index: 0, role: 'user', content: text }] });
 const err = (code, extra = {}) => Object.assign(new Error(code), { code }, extra);
@@ -215,5 +217,39 @@ describe('runBulk', () => {
     expect(all).toMatch(/Same-2026-12-09\.md/);
     expect(all).toMatch(/same-2026-12-09 \(2\)\.md/);
     expect(all).toMatch(/Same-2026-12-09 \(3\)\.md/);
+  });
+});
+
+describe('serialize parity and index metadata', () => {
+  /** Read stored (uncompressed) zip entries into a name -> string map. */
+  const entries = (z) => {
+    const b = bytesOf(z);
+    const e = b.length - 22;
+    let p = b.readUInt32LE(e + 16);
+    const out = {};
+    for (let i = 0; i < b.readUInt16LE(e + 10); i++) {
+      const nl = b.readUInt16LE(p + 28);
+      const ex = b.readUInt16LE(p + 30);
+      const cm = b.readUInt16LE(p + 32);
+      const size = b.readUInt32LE(p + 24);
+      const lo = b.readUInt32LE(p + 42);
+      const start = lo + 30 + b.readUInt16LE(lo + 26) + b.readUInt16LE(lo + 28);
+      out[b.toString('utf8', p + 46, p + 46 + nl)] = b.toString('utf8', start, start + size);
+      p += 46 + nl + ex + cm;
+    }
+    return out;
+  };
+  it.each([['markdown', 'md'], ['json', 'json'], ['jsonl', 'jsonl']])('%s: zip entry equals serialize().text and index records format/schemaVersion', async (format, ext) => {
+    const c = sampleConversation();
+    const { run } = mk({ a: [c] }, ['a'], { format });
+    const r = await run();
+    const files = entries(r.zip);
+    const name = Object.keys(files).find((n) => n.endsWith(`.${ext}`) && !n.startsWith('index'));
+    expect(name).toBeDefined();
+    expect(files[name]).toBe(serialize(c, format).text);
+    expect(JSON.parse(files['index.json'])).toMatchObject({ format, schemaVersion: 1 });
+    expect(files['index.json']).toContain(name);
+    expect(files['index.md']).toContain(`- Format: ${format}`);
+    expect(files['index.md']).toContain('- Schema version: 1');
   });
 });

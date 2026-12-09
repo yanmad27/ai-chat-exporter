@@ -8,11 +8,13 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "package": "npm run build && node scripts/package.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "examples": "node tools/examples/generate.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

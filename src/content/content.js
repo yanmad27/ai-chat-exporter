@@ -129,7 +129,7 @@ export function createController(deps = {}) {
     },
     startBulk({ items, format } = {}) {
       if (blocked()) return { ok: false, code: 'busy' };
-      if (!Array.isArray(items) || (format !== 'markdown' && format !== 'json')) return { ok: false, code: 'bad-request' };
+      if (!Array.isArray(items) || (format !== 'markdown' && format !== 'json' && format !== 'jsonl')) return { ok: false, code: 'bad-request' };
       const provider = d.findBulkProvider(d.location.href);
       if (!provider) return { ok: false, code: 'unsupported' };
       const ids = new Set();

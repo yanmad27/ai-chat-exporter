@@ -1,4 +1,4 @@
-import { makeFilename, toJSON, toMarkdown } from './formatters.js';
+import { SCHEMA_VERSION, makeFilename, serialize } from './formatters.js';
 import { EOCD_BYTES, MAX_ZIP_BYTES, ZipError, createZipParts, entryOverhead, uniqueName } from './zip.js';
 
 // Provider-agnostic sequential bulk runner. The session comes from provider.bulk.createSession.
@@ -54,7 +54,7 @@ const day = (iso) => (typeof iso === 'string' && !Number.isNaN(Date.parse(iso)) 
 export function buildIndexMarkdown(rows, { format, generated }) {
   const ok = rows.filter((r) => r.status === 'exported');
   const rest = rows.filter((r) => r.status !== 'exported');
-  const lines = ['# Export index', '', `- Generated: ${generated}`, `- Format: ${format}`, `- Conversations: ${ok.length} exported of ${rows.length}`, '',
+  const lines = ['# Export index', '', `- Generated: ${generated}`, `- Format: ${format}`, `- Schema version: ${SCHEMA_VERSION}`, `- Conversations: ${ok.length} exported of ${rows.length}`, '',
     '| Title | Updated | File |', '| --- | --- | --- |'];
   for (const r of ok) lines.push(`| ${esc(r.title)} | ${day(r.updateTime)} | [${esc(r.file)}](${link(r.file)}) |`);
   if (rest.length) {
@@ -66,14 +66,14 @@ export function buildIndexMarkdown(rows, { format, generated }) {
 
 export function buildIndexJson(rows, { format, generated }) {
   return `${JSON.stringify({
-    generated, format,
+    generated, format, schemaVersion: SCHEMA_VERSION,
     conversations: rows.map((r) => ({ id: r.id, title: r.title, updated: r.updateTime || null, status: r.status, file: r.file || null, code: r.code || null })),
   }, null, 2)}\n`;
 }
 
 /**
  * @param {{session:{load:Function,close:Function}, items:{id:string,title?:string,updateTime?:string}[],
- *   format:'markdown'|'json', signal:AbortSignal, sleep?:Function, now?:()=>number,
+ *   format:'markdown'|'json'|'jsonl', signal:AbortSignal, sleep?:Function, now?:()=>number,
  *   onUpdate?:(p:{done:number,exported:number,skipped:number,failed:number,failures:{id:string,code:string}[]})=>void,
  *   config?:Partial<typeof DEFAULTS>}} o
  * @returns {Promise<{state:'completed'|'cancelled'|'error', code:string|null, zip:{name:string,parts:Uint8Array[],size:number}|null,
@@ -82,7 +82,6 @@ export function buildIndexJson(rows, { format, generated }) {
 export async function runBulk({ session, items, format, signal, sleep = defaultSleep, now = Date.now, onUpdate = () => {}, config }) {
   const cfg = { ...DEFAULTS, ...config };
   const counts = { done: 0, exported: 0, skipped: 0, failed: 0, failures: [] };
-  const ext = format === 'json' ? 'json' : 'md';
   const used = new Set(['index.md', 'index.json']);
   let rows = [];
   let files = [];
@@ -127,8 +126,9 @@ export async function runBulk({ session, items, format, signal, sleep = defaultS
       counts.done += 1;
       if (r.conv && r.conv.messages && r.conv.messages.length) {
         const conv = r.conv;
-        const data = enc.encode(format === 'json' ? toJSON(conv) : toMarkdown(conv));
-        const file = uniqueName(makeFilename(conv, ext), used);
+        const out = serialize(conv, format);
+        const data = enc.encode(out.text);
+        const file = uniqueName(makeFilename(conv, out.ext), used);
         const cost = entryOverhead(enc.encode(file).length) + data.length;
         if (bytes + cost > cfg.maxBytes) { fatal = 'too-large'; fail(item, 'too-large'); i += 1; break; }
         bytes += cost;

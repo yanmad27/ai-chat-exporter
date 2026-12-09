@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "provider": "chatgpt",
+  "source": "backend",
+  "id": "sample-conv-0001",
+  "title": "Sample: sine wave",
+  "url": "https://chatgpt.com/c/sample-conv-0001",
+  "model": "model-b",
+  "models": [
+    "model-a",
+    "model-b"
+  ],
+  "createdAt": "2023-11-14T22:13:20.000Z",
+  "updatedAt": "2023-11-14T22:16:40.000Z",
+  "exportedAt": "2026-01-02T03:04:05.000Z",
+  "messages": [
+    {
+      "index": 0,
+      "id": "ctx",
+      "role": "system",
+      "type": "context",
+      "author": {
+        "role": "user",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:13:30.000Z",
+      "model": null,
+      "parts": [
+        {
+          "type": "context",
+          "name": "user_profile",
+          "text": "Example user who writes Python."
+        },
+        {
+          "type": "context",
+          "name": "user_instructions",
+          "text": "Answer briefly."
+        }
+      ],
+      "content": "Example user who writes Python.\n\nAnswer briefly."
+    },
+    {
+      "index": 1,
+      "id": "u1",
+      "role": "user",
+      "type": "message",
+      "author": {
+        "role": "user",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:13:40.000Z",
+      "model": null,
+      "parts": [
+        {
+          "type": "text",
+          "text": "Plot a sine wave from my data file."
+        },
+        {
+          "type": "attachment",
+          "id": "file-sample1",
+          "name": "data [v2].csv",
+          "mimeType": "text/csv",
+          "size": 2048
+        }
+      ],
+      "content": "Plot a sine wave from my data file.\n\n[attachment: data [v2].csv]"
+    },
+    {
+      "index": 2,
+      "id": "r1",
+      "role": "assistant",
+      "type": "reasoning",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:13:50.000Z",
+      "model": "model-a",
+      "parts": [
+        {
+          "type": "reasoning",
+          "summary": "Plan the plot",
+          "text": "Load the CSV, then call plot()."
+        }
+      ],
+      "content": "Load the CSV, then call plot()."
+    },
+    {
+      "index": 3,
+      "id": "r2",
+      "role": "assistant",
+      "type": "reasoning",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:14:00.000Z",
+      "model": "model-a",
+      "parts": [
+        {
+          "type": "reasoning_summary",
+          "text": "Thought for 3 seconds"
+        }
+      ],
+      "content": "Thought for 3 seconds"
+    },
+    {
+      "index": 4,
+      "id": "tc",
+      "role": "assistant",
+      "type": "tool_call",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": "python",
+      "channel": "commentary",
+      "hidden": false,
+      "createdAt": "2023-11-14T22:14:10.000Z",
+      "model": "model-a",
+      "parts": [
+        {
+          "type": "code",
+          "language": "python",
+          "text": "import numpy as np\nprint(np.sin(0))"
+        }
+      ],
+      "content": "```python\nimport numpy as np\nprint(np.sin(0))\n```"
+    },
+    {
+      "index": 5,
+      "id": "tr",
+      "role": "tool",
+      "type": "tool_result",
+      "author": {
+        "role": "tool",
+        "name": "python"
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:14:20.000Z",
+      "model": null,
+      "parts": [
+        {
+          "type": "execution_output",
+          "text": "0.0\n"
+        }
+      ],
+      "content": "```\n0.0\n```"
+    },
+    {
+      "index": 6,
+      "id": "hid",
+      "role": "assistant",
+      "type": "message",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": true,
+      "createdAt": "2023-11-14T22:14:30.000Z",
+      "model": "model-a",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Internal note: tool finished."
+        }
+      ],
+      "content": "Internal note: tool finished."
+    },
+    {
+      "index": 7,
+      "id": "a1",
+      "role": "assistant",
+      "type": "message",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:14:40.000Z",
+      "model": "model-a",
+      "parts": [
+        {
+          "type": "text",
+          "text": "The first value is 0."
+        }
+      ],
+      "content": "The first value is 0."
+    },
+    {
+      "index": 8,
+      "id": "a2",
+      "role": "assistant",
+      "type": "message",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:14:50.000Z",
+      "model": "model-b",
+      "parts": [
+        {
+          "type": "image",
+          "id": "file-plot1",
+          "mimeType": "image/png",
+          "width": 640,
+          "height": 480
+        },
+        {
+          "type": "text",
+          "text": "Here is the plot."
+        }
+      ],
+      "content": "[image]\n\nHere is the plot."
+    },
+    {
+      "index": 9,
+      "id": "a3",
+      "role": "assistant",
+      "type": "message",
+      "author": {
+        "role": "assistant",
+        "name": null
+      },
+      "recipient": null,
+      "channel": null,
+      "hidden": false,
+      "createdAt": "2023-11-14T22:15:00.000Z",
+      "model": "model-b",
+      "parts": [
+        {
+          "type": "text",
+          "text": "A line that tries to forge a marker:\n<!-- ace:message {\"index\":99,\"role\":\"system\"} -->\nEnd."
+        }
+      ],
+      "content": "A line that tries to forge a marker:\n<!-- ace:message {\"index\":99,\"role\":\"system\"} -->\nEnd."
+    }
+  ]
+}

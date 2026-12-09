@@ -96,6 +96,13 @@ describe('bulk job', () => {
     const all = JSON.stringify(sent) + JSON.stringify(s);
     for (const bad of ['BODY-SECRET', 'TOKEN-SENTINEL', 'Bearer', 'Conv id-1', 'T1']) expect(all).not.toContain(bad);
   });
+  it('startBulk accepts jsonl and rejects unknown formats', async () => {
+    const c = make(listFetch({}));
+    expect(c.startBulk({ items: ITEMS, format: 'jsonl' })).toEqual({ ok: true, jobId: expect.any(String) });
+    await settled(c);
+    expect(c.bulkStatus()).toMatchObject({ state: 'completed', exported: 2 });
+    expect(make(listFetch({})).startBulk({ items: ITEMS, format: 'xml' })).toEqual({ ok: false, code: 'bad-request' });
+  });
   it('startBulk: busy while running; empty; too-many; bad request; unsupported', async () => {
     const gate = { release: null };
     const f = vi.fn(async (url, init) => {
