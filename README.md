@@ -79,19 +79,32 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
 ## Updating selectors
 
 If export says `No messages found (roleAttrs: 0, dataTurn: 0, …)`, the counts show which strategies
-matched nothing. To report the real structure without leaking your chat:
+matched nothing. `tools/dom-probe.js` (v2) locates where the turns live and prints a structural
+description of them, without your chat text:
 
-1. Open the conversation on chatgpt.com, open DevTools → Console.
-2. Paste the entire contents of `tools/dom-probe.js` and press Enter.
-3. Copy the printed skeleton into an issue.
+1. Open the raw URL: <https://raw.githubusercontent.com/yanmad27/ai-chat-exporter/main/tools/dom-probe.js>
+2. Cmd/Ctrl+A, Cmd/Ctrl+C
+3. On the chatgpt.com conversation tab open DevTools → Console (if the console warns about pasting,
+   type `allow pasting` and press Enter first)
+4. Paste, Enter
+5. The output is copied to the clipboard or printed; review it, then share it (e.g. in an issue)
 
-The probe prints only fixed categories, never page-supplied strings: the URL path as a shape
-(`/g/:seg/c/:seg`, only `c`, `g`, `project` kept), standard HTML tag names, `data-turn` /
-`data-message-author-role` values in {user, assistant, system, tool}, `data-testid` only if it is
-`conversation-turn[-N]`, `composer` or `turn-action`, a short class allowlist (`markdown`, `prose`,
-`sr-only`, `katex`, `cm-content`, …; `language-*` becomes `language-:x`; other classes and attributes
-appear only as counts like `.+12` / `[+3 data-*]`), and child counts. No text, `aria-label`, `title`,
-`alt` or `href` values. Still review the output before sharing.
+The probe walks the whole document including open shadow roots and same-origin iframes (cross-origin
+iframes: count and origin only), ranks repeated text-bearing sibling groups (the likely turn list), and
+prints each group's path, child signature, child count, per-child text-length buckets and a shallow
+skeleton, plus where `pre`/`code` and lists sit. Text is only measured, never printed.
+
+Privacy rules (the probe never prints text, `aria-label`, `title`, `alt`, `href`, `src`,
+`placeholder` or `value`):
+
+- `data-*` / `aria-*` / `role` attribute names only if the name occurs on at least 3 elements; rarer ones are counted.
+- Values: `role` only if it is a standard ARIA role; `data-*` / `aria-*` only if exactly one of
+  user, assistant, system, tool, true, false; anything else becomes a shape (`uuid`, `num`, `word`,
+  `text(length bucket)`).
+- `data-testid` values only if they look like `kebab-case[-N]` and the digit-stripped value occurs on at least 2 elements.
+- Class tokens only if on at least 5 elements and at most 40 chars; others are counted.
+- Standard HTML tag names; custom element names only if they occur at least twice.
+- The URL path as a shape (`/g/:seg/c/:seg`). Still review the output before sharing.
 
 The exact live ChatGPT Project URL shape is unconfirmed; URL matching accepts `/c/<id>` with up to two
 prefix segments (`/g/<gizmo-or-project>/c/<id>`, `/project/<x>/c/<id>`) and rejects `settings`, `gpts`,

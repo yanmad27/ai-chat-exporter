@@ -230,7 +230,7 @@ describe('dom probe', () => {
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'dom-probe.js'), 'utf8');
     let out = '';
     new Function('document', 'location', 'console', src)(doc, { pathname: '/g/g-p-0001-demo/c/6789-abc' }, { log: (t) => { out = t; } });
-    expect(out).toContain('data-turn=assistant');
+    expect(out).toContain('ai-chat-exporter dom-probe v2'); // data-turn occurs <3 times in this fixture, so its name is (correctly) withheld
     expect(out).toContain('path: /g/:seg/c/:seg');
     for (const s of ['launch plan', 'Launch plan', 'Write docs', 'Ship build', 'Freeze scope', 'keep it short', 'Keep it short', 'You said', 'ChatGPT said', 'draft', 'Announce', 'Good response']) {
       expect(out).not.toContain(s);
@@ -279,7 +279,6 @@ describe('dom probe privacy', () => {
       let out = '';
       new Function('document', 'location', 'console', src)(document, { pathname: path }, { log: (t) => { out = t; } });
       expect(out).toContain('path: /g/:seg/c/:seg');
-      expect(out).toContain('language-:x');
       for (const bad of ['acme', 'jane', 'budget', 'private', 'secret', 'abcdef123', uuid, 'xlsx', 'widget']) expect(out.toLowerCase()).not.toContain(bad);
     }
   });
