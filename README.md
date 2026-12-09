@@ -178,7 +178,8 @@ MIT — see [LICENSE](LICENSE).
 
 The source art is `assets/icon.svg` (plus a simplified `assets/icon-16.svg` for the 16px
 size). The committed PNGs in `assets/icons/` are generated once; to regenerate them
-(optional, macOS only, system Swift toolchain, no dependencies):
+(optional, macOS only, system Swift toolchain, no dependencies). The 128 size uses 96px art plus
+16px transparent padding, per Chrome Web Store guidance:
 
 ```sh
 swift scripts/make-icons.swift

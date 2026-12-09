@@ -18,7 +18,9 @@ for size in [16, 32, 48, 128] {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSGraphicsContext.current?.imageInterpolation = .high
-    img.draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+    // Chrome Web Store guidance: the 128 icon is 96px art centred with 16px transparent padding.
+    let pad = size == 128 ? 16 : 0
+    img.draw(in: NSRect(x: pad, y: pad, width: size - 2 * pad, height: size - 2 * pad))
     NSGraphicsContext.restoreGraphicsState()
     let out = root.appendingPathComponent("assets/icons/icon-\(size).png")
     try! rep.representation(using: .png, properties: [:])!.write(to: out)
