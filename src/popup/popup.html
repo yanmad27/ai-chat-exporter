@@ -24,7 +24,11 @@
 
   <div class="actions" id="actions" aria-busy="false">
     <button type="button" id="md" class="btn primary">Export Markdown</button>
-    <button type="button" id="json" class="btn secondary">Export JSON</button>
+    <div class="row2">
+      <button type="button" id="json" class="btn secondary">Export JSON</button>
+      <button type="button" id="jsonl" class="btn secondary">Export JSONL</button>
+    </div>
+    <p id="hidden-note" class="muted hint">Exports may include hidden context (custom instructions, tool output, reasoning summaries) when the site provides it.</p>
   </div>
 
   <div id="status" role="status" aria-live="polite" class="status" data-kind="idle">
@@ -66,6 +70,7 @@
     <legend class="sr">Export format</legend>
     <label><input type="radio" name="fmt" value="markdown" checked><span>Markdown</span></label>
     <label><input type="radio" name="fmt" value="json"><span>JSON</span></label>
+    <label><input type="radio" name="fmt" value="jsonl"><span>JSONL</span></label>
   </fieldset>
   <p id="sel-start-error" class="note err-text" hidden></p>
   <button type="button" id="sel-export" class="btn primary" disabled>Export 0 as .zip</button>

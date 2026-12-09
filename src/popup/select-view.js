@@ -66,7 +66,7 @@ export function setAllFiltered(selected, filtered, on) {
 export function buildStartArgs(items, selected, format) {
   return {
     items: items.filter((i) => selected.has(i.id)).map((i) => ({ id: i.id, title: i.title, updateTime: i.updateTime })),
-    format: format === 'json' ? 'json' : 'markdown',
+    format: format === 'json' || format === 'jsonl' ? format : 'markdown',
   };
 }
 

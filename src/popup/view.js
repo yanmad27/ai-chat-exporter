@@ -49,7 +49,7 @@ export function failureFrom(result, injectError) {
 
 /** Success view model. */
 export function successFrom(diagnostics, count, kind) {
-  const label = kind === 'md' ? 'Markdown' : 'JSON';
+  const label = kind === 'md' ? 'Markdown' : kind === 'jsonl' ? 'JSONL' : 'JSON';
   const lines = [];
   const un = (diagnostics && diagnostics.unsupported) || 0;
   if (un) lines.push(`${un} part${un > 1 ? 's' : ''} couldn't be converted and ${un > 1 ? 'are' : 'is'} marked with placeholders.`);

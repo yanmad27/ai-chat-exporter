@@ -1,5 +1,5 @@
 import { findBulkProvider, providers } from '../core/registry.js';
-import { toMarkdown, toJSON, makeFilename } from '../core/formatters.js';
+import { serialize, makeFilename } from '../core/formatters.js';
 import { contextFor, failureFrom, successFrom } from './view.js';
 import {
   BULK_VERSION, BUSY_STATES, RELOAD_MESSAGE, TERMINAL_STATES, acceptMessage, buildStartArgs, displayTitle,
@@ -8,7 +8,8 @@ import {
 } from './select-view.js';
 
 const $ = (id) => document.getElementById(id);
-const BUTTONS = ['md', 'json'];
+const BUTTONS = ['md', 'json', 'jsonl'];
+const FORMAT = { md: 'markdown', json: 'json', jsonl: 'jsonl' };
 
 function download(text, filename, mime) {
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
@@ -71,8 +72,8 @@ async function exportAs(kind) {
     }
     if (!result || !result.ok) return show('error', failureFrom(result));
     const c = result.conversation;
-    if (kind === 'md') download(toMarkdown(c), makeFilename(c, 'md'), 'text/markdown');
-    else download(toJSON(c), makeFilename(c, 'json'), 'application/json');
+    const { text, ext, mime } = serialize(c, FORMAT[kind]);
+    download(text, makeFilename(c, ext), mime);
     show('success', successFrom(result.diagnostics, c.messages.length, kind));
   } catch (e) {
     show('error', failureFrom(null));
