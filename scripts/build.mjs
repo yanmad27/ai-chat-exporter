@@ -33,6 +33,6 @@ export async function build(outDir = join(root, 'dist')) {
   return outDir;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   build().then((d) => console.log(`Built ${d}`), (e) => { console.error(e.message); process.exit(1); });
 }

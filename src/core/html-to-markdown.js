@@ -1,14 +1,19 @@
 // Provider-agnostic DOM -> Markdown converter. Works on any DOM Node (browser or jsdom).
+// Code and math are "stashed" behind opaque tokens while converting so that final
+// whitespace normalization can never touch their content.
 
 const ELEMENT = 1;
 const TEXT = 3;
+const TOKEN = /(\d+)/g;
+const BLOCK_TAGS = new Set(['p', 'div', 'ul', 'ol', 'li', 'pre', 'blockquote', 'table', 'hr', 'section', 'article',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
-/** Pick a fence longer than any backtick run in `code`. */
-function fenceFor(code) {
-  const runs = code.match(/`+/g) || [];
-  const max = runs.reduce((m, r) => Math.max(m, r.length), 0);
-  return '`'.repeat(Math.max(3, max + 1));
+function stash(ctx, s) {
+  ctx.stash.push(s);
+  return `${ctx.stash.length - 1}`;
 }
+
+const maxRun = (s) => (s.match(/`+/g) || []).reduce((m, r) => Math.max(m, r.length), 0);
 
 /** @param {Element} pre @returns {string} language or '' */
 export function detectLanguage(pre) {
@@ -25,13 +30,27 @@ export function detectLanguage(pre) {
   return '';
 }
 
-function renderPre(pre) {
-  const codeEl = pre.querySelector('code');
-  const raw = (codeEl || pre).textContent || '';
-  const code = raw.replace(/\n+$/, '');
-  const lang = detectLanguage(pre);
-  const fence = fenceFor(code);
-  return `\n\n${fence}${lang}\n${code}\n${fence}\n\n`;
+function renderPre(pre, ctx) {
+  const code = ((pre.querySelector('code') || pre).textContent || '').replace(/\n$/, '');
+  const fence = '`'.repeat(Math.max(3, maxRun(code) + 1));
+  return `\n\n${stash(ctx, `${fence}${detectLanguage(pre)}\n${code}\n${fence}`)}\n\n`;
+}
+
+const escapeText = (s) => s.replace(/[\\*_[\]<>`]/g, '\\$&');
+
+/** Escape block-level markers at the start of lines in plain paragraph text. */
+function escapeLineStart(s) {
+  return s.replace(/^( {0,3})(?:(#{1,6})(?=\s|$)|([-+])(?=\s)|(\d+)([.)])(?=\s))/gm,
+    (m, sp, h, b, d, p) => (d ? `${sp}${d}\\${p}` : `${sp}\\${h || b}`));
+}
+
+/** Prefix lines; multi-line stashed blocks get the rest-prefix on each of their lines. */
+function prefixLines(body, first, rest, ctx) {
+  return body.split('\n').map((line, i) => {
+    const withBlocks = line.replace(TOKEN, (m, n) => (ctx.stash[n].includes('\n')
+      ? stash(ctx, ctx.stash[n].split('\n').map((l, k) => (k && l ? rest + l : l)).join('\n')) : m));
+    return (i === 0 ? first : (line === '' ? '' : rest)) + withBlocks;
+  }).join('\n');
 }
 
 function renderChildren(node, ctx) {
@@ -40,25 +59,30 @@ function renderChildren(node, ctx) {
   return out;
 }
 
+/** Wrap with a delimiter, keeping leading/trailing whitespace outside it. */
+function wrapInline(inner, open, close = open) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
+  return m[2] ? `${m[1]}${open}${m[2]}${close}${m[3]}` : inner;
+}
+
 function renderList(el, ctx) {
   const ordered = el.tagName === 'OL';
   let n = parseInt(el.getAttribute('start') || '1', 10);
   const items = [];
   for (const li of el.children) {
     if (li.tagName !== 'LI') continue;
-    let body = renderChildren(li, ctx).trim();
-    if (!body.includes('```')) body = body.replace(/\n{2,}/g, '\n');
+    let body = renderChildren(li, ctx).trim().replace(/\n{2,}/g, '\n');
+    const nl = body.indexOf('\n');
+    body = escapeLineStart(nl < 0 ? body : body.slice(0, nl)) + (nl < 0 ? '' : body.slice(nl));
     const marker = ordered ? `${n++}. ` : '- ';
-    const pad = ' '.repeat(marker.length);
-    items.push(marker + body.split('\n').map((l, i) => (i === 0 || l === '' ? l : pad + l)).join('\n'));
+    items.push(prefixLines(body, marker, ' '.repeat(marker.length), ctx));
   }
   return `\n\n${items.join('\n')}\n\n`;
 }
 
 function renderTable(table, ctx) {
   const rows = [...table.querySelectorAll('tr')].map((tr) =>
-    [...tr.children].map((c) => renderChildren(c, ctx).trim().replace(/\|/g, '\\|').replace(/\n+/g, ' ')),
-  );
+    [...tr.children].map((c) => renderChildren(c, ctx).trim().replace(/\|/g, '\\|').replace(/\n+/g, ' ')));
   if (!rows.length) return '';
   const width = Math.max(...rows.map((r) => r.length));
   const line = (r) => `| ${[...r, ...Array(width - r.length).fill('')].join(' | ')} |`;
@@ -66,39 +90,58 @@ function renderTable(table, ctx) {
   return `\n\n${[line(rows[0]), sep, ...rows.slice(1).map(line)].join('\n')}\n\n`;
 }
 
+function renderMath(node, ctx) {
+  const ann = node.querySelector('annotation[encoding="application/x-tex"]');
+  if (!ann) return null;
+  const tex = (ann.textContent || '').trim();
+  if (node.classList.contains('katex-display')) return `\n\n${stash(ctx, `$$\n${tex}\n$$`)}\n\n`;
+  return stash(ctx, `$${tex.replace(/\s*\n\s*/g, ' ')}$`);
+}
+
 function render(node, ctx) {
-  if (node.nodeType === TEXT) return (node.nodeValue || '').replace(/\s+/g, ' ');
+  if (node.nodeType === TEXT) return escapeText((node.nodeValue || '').replace(/\s+/g, ' '));
   if (node.nodeType !== ELEMENT) return '';
   const tag = node.tagName.toLowerCase();
+  if (node.classList && (node.classList.contains('katex-display') || node.classList.contains('katex'))) {
+    const math = renderMath(node, ctx);
+    if (math !== null) return math;
+  }
   switch (tag) {
     case 'script': case 'style': case 'button': case 'svg': return '';
-    case 'pre': return renderPre(node);
+    case 'pre': return renderPre(node, ctx);
     case 'code': {
-      const t = node.textContent || '';
-      const f = '`'.repeat((t.match(/`+/g) || []).reduce((m, r) => Math.max(m, r.length), 0) + 1);
-      return `${f}${t}${f}`;
+      const t = (node.textContent || '').replace(/\n/g, ' ');
+      const f = '`'.repeat(maxRun(t) + 1);
+      const pad = /^`|`$/.test(t) ? ' ' : '';
+      return stash(ctx, `${f}${pad}${t}${pad}${f}`);
     }
-    case 'p': case 'div': case 'section': case 'article':
-      return `\n\n${renderChildren(node, ctx).trim()}\n\n`;
+    case 'p': case 'div': case 'section': case 'article': {
+      const inner = renderChildren(node, ctx).trim();
+      const hasBlock = [...node.children].some((c) => BLOCK_TAGS.has(c.tagName.toLowerCase()));
+      return `\n\n${hasBlock ? inner : escapeLineStart(inner)}\n\n`;
+    }
     case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':
       return `\n\n${'#'.repeat(Number(tag[1]))} ${renderChildren(node, ctx).trim()}\n\n`;
     case 'ul': case 'ol': return renderList(node, ctx);
     case 'li': return `\n\n- ${renderChildren(node, ctx).trim()}\n\n`;
     case 'blockquote':
-      return `\n\n${renderChildren(node, ctx).trim().split('\n').map((l) => `> ${l}`.trimEnd()).join('\n')}\n\n`;
+      return `\n\n${prefixLines(renderChildren(node, ctx).trim(), '> ', '> ', ctx).replace(/ +$/gm, '')}\n\n`;
     case 'hr': return '\n\n---\n\n';
     case 'br': return '\n';
-    case 'strong': case 'b': { const t = renderChildren(node, ctx).trim(); return t ? `**${t}**` : ''; }
-    case 'em': case 'i': { const t = renderChildren(node, ctx).trim(); return t ? `*${t}*` : ''; }
-    case 'del': case 's': { const t = renderChildren(node, ctx).trim(); return t ? `~~${t}~~` : ''; }
+    case 'strong': case 'b': return wrapInline(renderChildren(node, ctx), '**');
+    case 'em': case 'i': return wrapInline(renderChildren(node, ctx), '*');
+    case 'del': case 's': return wrapInline(renderChildren(node, ctx), '~~');
     case 'a': {
-      const t = renderChildren(node, ctx).trim();
-      const href = node.getAttribute('href');
-      return href && t ? `[${t}](${href})` : t;
+      const inner = renderChildren(node, ctx);
+      const href = (node.getAttribute('href') || '').trim();
+      if (!/^(https?:|mailto:)/i.test(href)) return inner;
+      const url = href.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
+        .replace(/</g, '%3C').replace(/>/g, '%3E');
+      return wrapInline(inner, '[', `](${url})`);
     }
     case 'img': {
-      const src = node.getAttribute('src');
-      return src && !src.startsWith('data:') ? `![${node.getAttribute('alt') || ''}](${src})` : '';
+      const src = node.getAttribute('src') || '';
+      return /^https?:/i.test(src) ? `![${escapeText(node.getAttribute('alt') || '')}](${src.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : '';
     }
     case 'table': return renderTable(node, ctx);
     default: return renderChildren(node, ctx);
@@ -107,5 +150,7 @@ function render(node, ctx) {
 
 /** Convert a DOM node's content to Markdown. */
 export function htmlToMarkdown(node) {
-  return render(node, {}).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const ctx = { stash: [] };
+  return render(node, ctx).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    .replace(TOKEN, (m, n) => ctx.stash[n]);
 }

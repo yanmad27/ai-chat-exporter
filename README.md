@@ -25,7 +25,14 @@ Open a conversation (`https://chatgpt.com/c/<id>`), click the toolbar icon, then
 `<sanitized-title>-<YYYY-MM-DD>.md|json`. On any other tab the popup says to open a
 supported conversation. Only `user` and `assistant` messages are exported
 (system/tool roles are skipped). Code blocks become fenced blocks with the language
-when known.
+when known (content preserved exactly), KaTeX becomes `$…$` / `$$…$$`.
+
+**Escaping:** assistant text is converted from HTML, so Markdown metacharacters in it are
+escaped (never inside code). **User messages are exported verbatim and unescaped**, because
+users often type Markdown or code. In the Markdown export each message sits under a
+`## User` / `## Assistant` heading; unclosed code fences are closed and fake role headings
+outside fences are escaped so turn boundaries stay unambiguous. Link URLs are limited to
+http(s)/mailto.
 
 ## Permissions rationale
 

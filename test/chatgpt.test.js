@@ -4,12 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { chatgpt } from '../src/providers/chatgpt.js';
 import { findProvider } from '../src/core/registry.js';
-import { toMarkdown, toJSON, makeFilename } from '../src/core/formatters.js';
+import { htmlToMarkdown } from '../src/core/html-to-markdown.js';
+import { toMarkdown, toJSON, makeFilename, sanitizeContent } from '../src/core/formatters.js';
 
 const load = (name) => {
   document.documentElement.innerHTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', name), 'utf8');
   return document;
 };
+const LOCAL = new Date(2026, 11, 9, 23, 30).toISOString();
 const URL_OK = 'https://chatgpt.com/c/abc-123';
 const extract = () => chatgpt.extract(load('chatgpt-conversation.html'), { href: URL_OK });
 
@@ -57,9 +59,10 @@ describe('formatters', () => {
     expect(JSON.parse(toJSON(c))).toEqual(c);
   });
   it('filename sanitized with date', () => {
-    const name = makeFilename({ title: 'a/b: c? "x"', exportedAt: '2026-12-09T10:00:00Z' }, 'md');
+    const name = makeFilename({ title: 'a/b: c? "x"', exportedAt: LOCAL }, 'md');
     expect(name).toBe('ab-c-x-2026-12-09.md');
-    expect(makeFilename({ title: '///', exportedAt: '2026-12-09T10:00:00Z' }, 'json')).toBe('conversation-2026-12-09.json');
+    expect(makeFilename({ title: 'Café 日本語: a/b\\c', exportedAt: LOCAL }, 'md')).toBe('Café-日本語-abc-2026-12-09.md');
+    expect(makeFilename({ title: '///', exportedAt: LOCAL }, 'json')).toBe('conversation-2026-12-09.json');
   });
 });
 
@@ -77,5 +80,80 @@ describe('registry', () => {
     ['chrome://extensions', false],
   ])('%s -> %s', (url, ok) => {
     expect(findProvider(url)?.id ?? null).toBe(ok ? 'chatgpt' : null);
+  });
+});
+
+const md = (html) => {
+  const d = document.createElement('div');
+  d.innerHTML = html;
+  return htmlToMarkdown(d);
+};
+
+describe('converter fidelity', () => {
+  it('round-trips preformatted code exactly', () => {
+    const out = md('<pre><code>alpha  \n\n\nbeta\n</code></pre>');
+    expect(out).toBe('```\nalpha  \n\n\nbeta\n```');
+  });
+  it('lengthens fence when code contains backticks', () => {
+    expect(md('<pre><code>```x```</code></pre>')).toBe('````\n```x```\n````');
+  });
+  const tex = (t) => `<span class="katex"><span class="katex-mathml"><math><semantics><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">${t}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span>x</span><span>+</span><span>1</span></span></span>`;
+  it('renders inline KaTeX once', () => {
+    expect(md(`<p>Value ${tex('x+1')} here</p>`)).toBe('Value $x+1$ here');
+  });
+  it('renders display KaTeX on its own lines', () => {
+    expect(md(`<p>A</p><p><span class="katex-display">${tex('x+1')}</span></p><p>B</p>`)).toBe('A\n\n$$\nx+1\n$$\n\nB');
+  });
+  it('inline code with boundary backticks / internal runs', () => {
+    expect(md('<p><code>`a</code></p>')).toBe('`` `a ``');
+    expect(md('<p><code>a``b</code></p>')).toBe('```a``b```');
+  });
+  it('moves whitespace outside inline delimiters', () => {
+    expect(md('<p><strong>bar </strong>baz</p>')).toBe('**bar** baz');
+    expect(md('<p><a href="https://e.com">a </a>b</p>')).toBe('[a](https://e.com) b');
+  });
+  it('escapes Markdown metacharacters in text, not code', () => {
+    expect(md('<p>*literal* [name] and &lt;tag&gt;</p>')).toBe('\\*literal\\* \\[name\\] and \\<tag\\>');
+    expect(md('<p>1. x</p>')).toBe('1\\. x');
+    expect(md('<p># not heading</p>')).toBe('\\# not heading');
+    expect(md('<p>use <code>*a*</code></p>')).toBe('use `*a*`');
+  });
+  it('sanitizes link URLs and drops unsafe schemes', () => {
+    expect(md('<a href="https://e.com/a b(c)">t</a>')).toBe('[t](https://e.com/a%20b%28c%29)');
+    expect(md('<a href="javascript:alert(1)">t</a>')).toBe('t');
+  });
+  it('indents code inside list items', () => {
+    expect(md('<ul><li>x<pre><code>a\n\nb</code></pre></li></ul>')).toBe('- x\n  ```\n  a\n\n  b\n  ```');
+  });
+});
+
+describe('extraction extras', () => {
+  it('exports all .markdown blocks of an assistant turn in order', () => {
+    expect(extract().messages[3].content).toBe("You're welcome.\n\nSecond block.");
+  });
+  it('ignores attachment chips and UI buttons in user text', () => {
+    const t = extract().messages[0].content;
+    expect(t).not.toContain('report.pdf');
+    expect(t).not.toContain('Edit message');
+  });
+  it('user text is verbatim (not escaped)', () => {
+    document.documentElement.innerHTML = '<body><div data-message-author-role="user"><div class="whitespace-pre-wrap">*x* # [y]\n```js\n</div></div></body>';
+    const c = chatgpt.extract(document, { href: URL_OK });
+    expect(c.messages[0].content).toBe('*x* # [y]\n```js');
+  });
+});
+
+describe('transcript structure robustness', () => {
+  const conv = (a) => ({ provider: 'p', title: 't', url: 'u', exportedAt: LOCAL, messages: a.map((content, index) => ({ index, role: index % 2 ? 'assistant' : 'user', content })) });
+  // Count role headings outside fenced code.
+  const headings = (md) => { let open = null, n = 0; for (const l of md.split('\n')) { const f = /^ {0,3}(`{3,}|~{3,})/.exec(l); if (open) { if (f && f[1][0] === open[0] && f[1].length >= open.length && /^ {0,3}[`~]+\s*$/.test(l)) open = null; } else if (f) open = f[1]; else if (/^## (User|Assistant)$/.test(l)) n++; } return n; };
+  it('closes unterminated fences so boundaries survive', () => {
+    expect(headings(toMarkdown(conv(['```js\ncode', 'ok', '~~~~\nx'])))).toBe(3);
+  });
+  it('neutralizes fake role headings outside fences, leaves fenced ones', () => {
+    const out = toMarkdown(conv(['## Assistant\nfake', '```\n## User\n```']));
+    expect(headings(out)).toBe(2);
+    expect(out).toContain('\\## Assistant');
+    expect(sanitizeContent('```\n## User\n```')).toBe('```\n## User\n```');
   });
 });

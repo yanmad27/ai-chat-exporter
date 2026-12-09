@@ -10,18 +10,35 @@ const SELECTORS = {
 };
 const HOSTS = ['chatgpt.com', 'www.chatgpt.com', 'chat.openai.com'];
 
-function firstMatch(el, sels) {
-  for (const s of sels) { const m = el.querySelector(s); if (m) return m; }
-  return null;
+/** Elements matching any of `sels` (first selector with hits), excluding ones nested in another hit. */
+function topLevel(el, sels) {
+  for (const s of sels) {
+    const hits = [...el.querySelectorAll(s)];
+    const top = hits.filter((h) => !hits.some((o) => o !== h && o.contains(h)));
+    if (top.length) return top;
+  }
+  return [];
+}
+
+const UI = 'button, [role="button"], svg, a';
+
+function userText(el) {
+  // Prompt text lives in .whitespace-pre-wrap; skip ones inside attachment chips/buttons/links.
+  const parts = topLevel(el, SELECTORS.userBody).filter((n) => !n.closest(UI)).map((n) => {
+    const c = n.cloneNode(true);
+    c.querySelectorAll('button, [role="button"], svg').forEach((x) => x.remove());
+    return (c.textContent || '').replace(/\r\n/g, '\n').trim();
+  }).filter(Boolean);
+  if (parts.length) return parts.join('\n\n');
+  const c = el.cloneNode(true);
+  c.querySelectorAll(UI).forEach((x) => x.remove());
+  return (c.textContent || '').replace(/\r\n/g, '\n').trim();
 }
 
 function messageContent(el, role) {
-  if (role === 'user') {
-    const body = firstMatch(el, SELECTORS.userBody) || el;
-    return (body.textContent ?? '').replace(/\r\n/g, '\n').trim();
-  }
-  const body = firstMatch(el, SELECTORS.assistantBody) || el;
-  return htmlToMarkdown(body);
+  if (role === 'user') return userText(el); // verbatim: users type Markdown/code, so no escaping
+  const blocks = topLevel(el, SELECTORS.assistantBody);
+  return (blocks.length ? blocks : [el]).map(htmlToMarkdown).filter(Boolean).join('\n\n');
 }
 
 function titleFrom(document) {
