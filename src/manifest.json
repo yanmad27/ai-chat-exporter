@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AI Chat Exporter",
   "version": "0.2.1",
-  "description": "Export the open ChatGPT conversation to Markdown or JSON, locally.",
+  "description": "Export ChatGPT conversations to Markdown or JSON, one at a time or many in a ZIP, locally.",
   "permissions": [
     "activeTab",
     "scripting"

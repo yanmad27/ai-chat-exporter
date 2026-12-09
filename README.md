@@ -3,9 +3,9 @@
 # AI Chat Exporter
 
 Chrome/Chromium Manifest V3 extension that exports the open ChatGPT conversation
-(`chatgpt.com`, `chat.openai.com`) to a local **Markdown** or **JSON** file.
+(`chatgpt.com`, `chat.openai.com`) to local **Markdown** or **JSON** files: the open conversation, or several you select, together in a **ZIP**.
 Everything runs in your browser: no analytics, no remote code, no third-party hosts.
-See "How it works" and "Permissions & privacy" for the one same-origin request it makes.
+See "How it works" and "Permissions & privacy" for the same-origin requests it makes.
 
 ## How it works
 
@@ -27,6 +27,35 @@ extractor runs as a fallback. The popup shows a short message (for example that 
 read because the full history was unavailable). On failure it explains in plain language and
 keeps the technical code, such as `conversation-http-403`, and counts under **Details**
 (status codes and counts only, never message text).
+
+## Multi-select export
+
+On a supported page the popup has a **Select conversations…** button. It opens a searchable list of
+your conversations with checkboxes, **select all loaded** and **load more**.
+
+1. Click the toolbar icon on a chatgpt.com page and choose **Select conversations…**.
+2. Tick the conversations you want (search, select all loaded, load more as needed).
+3. Choose **Markdown** or **JSON**, then **Export as .zip**.
+4. Watch the progress; **Cancel** interrupts the current request at once; conversations that already
+   finished are kept in a partial ZIP. A summary shows exported, skipped and failed counts.
+5. The ZIP downloads like a normal file. **Download again** is available for up to 10 minutes.
+
+The export runs in the open tab, so it continues if you close the popup. Reloading, closing or leaving
+the tab stops it. Conversations are fetched one at a time with about a 500 ms pause, and with back-off
+(honouring `Retry-After`) on rate limits and server errors.
+
+The ZIP contains one file per conversation (same format as a single export, with unique filenames),
+plus `index.md` and `index.json` listing every selected conversation, its date, the file it was
+written to, and the reason for any that were skipped, failed or cancelled. It is named
+`ai-chat-exporter-<YYYY-MM-DD>-<N>-conversations.zip`.
+
+Limits:
+
+- Up to 500 conversations per export, and a 200 MiB archive cap (when reached, the export stops and
+  the ZIP contains what fit; the rest are marked in the index).
+- The list shows the conversations ChatGPT's history endpoint returns. It may not include Project or
+  GPT conversations, archived conversations, or other workspaces.
+- Empty conversations are skipped.
 
 ## Build
 
@@ -67,12 +96,22 @@ script. The extractor is injected into the current tab only after you click the
 toolbar button, and only if the tab URL matches a registered provider. This is
 narrower than a matched content script, which would run on every ChatGPT page load.
 
-The backend requests go only to the tab's own origin (`chatgpt.com` / `chat.openai.com`) and
-only for the open conversation; a same-origin fetch from the injected script needs no host
-permission. The session access token is held in a local variable inside the injected code, used
-for that one request, then dropped: it is never returned to the popup, logged, stored
-(no `chrome.storage`/`localStorage`), or sent anywhere else. Conversation data is never
-persisted or transmitted; it only goes into the file you download. No polling, no background script.
+The backend requests go only to the tab's own origin (`chatgpt.com` / `chat.openai.com`), using
+`credentials: 'same-origin'` and `redirect: 'error'`; a same-origin fetch from the injected script
+needs no host permission. A single export makes the two requests above. Multi-select export also
+requests `GET /backend-api/conversations?offset=…&limit=28&order=updated` (the list of ids, titles
+and dates, so you can choose) and `GET /backend-api/conversation/<id>` for each selected conversation.
+The session access token is held in memory inside the tab: for one load in a single export, per page
+when listing, and for the duration of a bulk export run, then dropped when it finishes, is cancelled or
+fails. It is never returned to the popup, logged, stored (no `chrome.storage`/`localStorage`), or sent
+anywhere else. Progress messages from the tab to the popup carry only counts, conversation ids, status metadata (job id,
+revision, state, archive filename, whether re-download is available) and error codes, never titles,
+content or tokens. Conversation data is never persisted or transmitted
+beyond the ChatGPT origin you are signed into; it only goes into the file you download. A finished
+ZIP is kept in tab memory for up to 10 minutes for **Download again** (until dismissed, a new export
+starts, or the tab reloads or navigates), and each download uses a short-lived object URL revoked
+after about 5 seconds. Nothing is written to extension storage. No polling, no background script, no
+`downloads` permission: the export runs in the open tab and the ZIP downloads like a normal page download.
 
 ## Releases & store
 
@@ -91,10 +130,12 @@ store zip and, when configured, submits it to the Chrome Web Store.
 src/manifest.json          MV3 manifest (copied to dist/)
 src/core/registry.js       provider list + findProvider(url); typedefs for the contract
 src/core/formatters.js     toMarkdown, toJSON, makeFilename (DOM-agnostic)
+src/core/zip.js            dependency-free ZIP writer, unique filenames, size cap
+src/core/bulk-export.js    sequential bulk runner: pacing, retries, cancel, partial ZIP, index files
 src/core/html-to-markdown.js  generic DOM -> Markdown converter
 src/providers/chatgpt.js   ChatGPT adapter: load() = backend, then DOM extract() (selectors isolated here)
-src/providers/chatgpt-backend.js  backend loader, payload -> Conversation, diagnostics
-src/content/content.js     injected script; exposes globalThis.__aiChatExporter.run()
+src/providers/chatgpt-backend.js  backend loader + bulk session (token, list, load), payload -> Conversation, diagnostics
+src/content/content.js     injected script; exposes globalThis.__aiChatExporter (run, list, bulk export, download)
 src/popup/                 popup UI + download logic (view.js: pure view-model logic)
 scripts/build.mjs          esbuild bundling + manifest file check
 scripts/package.mjs        zips dist/ for the store and releases
@@ -117,7 +158,7 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
 ## Known limitations
 
 - The backend path relies on undocumented endpoints (`/api/auth/session`,
-  `/backend-api/conversation/<id>`) that may change; ChatGPT may in future require extra headers or
+  `/backend-api/conversations`, `/backend-api/conversation/<id>`) that may change; ChatGPT may in future require extra headers or
   sentinel/anti-bot tokens, in which case the request fails (e.g. `conversation-http-403`) and the
   DOM fallback is used. Such headers are not imitated. Failure codes: `no-conversation-id`,
   `session-http-<status>`, `no-token`, `conversation-http-<status>`, `bad-payload`, `empty`, `network`,
@@ -129,7 +170,7 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
   Update `STRATEGIES` in `src/providers/chatgpt.js` (see "Updating selectors").
 - If ChatGPT lazy-renders/virtualizes turns of very long conversations, only rendered turns are exported.
 - Images, attachments, canvas, citations widgets and tool/system messages are not exported.
-- Single conversation only.
+- Bulk export covers what ChatGPT's list endpoint returns (see "Multi-select export"); that endpoint is undocumented and may change.
 
 ## Updating selectors
 
