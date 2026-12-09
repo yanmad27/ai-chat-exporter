@@ -54,21 +54,30 @@ Export the conversation open in the current tab to a Markdown or JSON file that 
 
 ## Privacy practices tab (data-use disclosures)
 
-The extension handles conversation content, but only locally and only to produce the file the user requests. Answers:
+Baseline: disclose the data types the extension handles, even though handling is purely local. Per Chrome's user-data FAQ (https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), reading page content and fetching it from a service counts as handling.
 
-- **Does the extension collect or use any user data?** The form asks which categories you "collect". Since data is neither transmitted to the developer nor to third parties, the most accurate answers are below. If you prefer to be conservative, tick *Website content* and *Authentication information* as handled-locally-only; see the note.
-  - Personally identifiable information: No
-  - Health information: No
-  - Financial and payment information: No
-  - Authentication information: No (the session token is used transiently in-page and sent only back to the same site; never stored or sent to us). Conservative option: tick it.
-  - Personal communications: No collection by the developer (conversation content is processed locally to create the user's file). Conservative option: tick it.
-  - Location: No
-  - Web history: No
-  - User activity: No
-  - Website content: No collection by the developer (page/conversation text is read locally to create the file). Conservative option: tick it.
-- **Certifications (all three must be checked; all are true):**
+Tick these three:
+- **Website content** — the conversation text is read from the page and from the site's own backend, processed locally, and written only to the file the user downloads.
+- **Personal communications** — the conversation consists of the user's messages and the assistant's replies, handled the same way.
+- **Authentication information** — the session access token is obtained from the site's `/api/auth/session`, kept in a local variable for one request, sent only back to the same first-party origin (chatgpt.com or chat.openai.com) to fetch the conversation, then discarded. Never stored, never sent to the developer.
+
+Leave unticked, with the reasoning:
+- **Personally identifiable information** — the extension does not look for or extract identity data. A conversation can contain arbitrary user text, but it is handled only as part of "Personal communications" above, and the exported file also contains the conversation URL (a page address on the same site, covered by Website content). Nothing is separately collected.
+- **Health information, Financial and payment information** — not targeted; any such content a user typed is only handled as part of the conversation above.
+- **Location** — not accessed.
+- **Web history** — no history or tab list is read; only the single active tab the user clicked on. The URL of that tab appears in the export as noted above.
+- **User activity** — no clicks, keystrokes or usage are monitored or logged.
+
+Statements to make:
+- Nothing is sent to the developer or to any third party; the only network requests go to the same first-party origin the page is on.
+- Data is not sold or transferred to third parties.
+- Data is not used or transferred for purposes unrelated to the single purpose.
+- Data is not used or transferred to determine creditworthiness or for lending.
+
+Certifications (check all three; all true) — these are the Limited Use statements:
   - I do not sell or transfer user data to third parties, outside of the approved use cases.
   - I do not use or transfer user data for purposes unrelated to the item's single purpose.
   - I do not use or transfer user data to determine creditworthiness or for lending purposes.
+
 - **Privacy policy URL:** https://github.com/yanmad27/ai-chat-exporter/blob/main/PRIVACY.md
 - **Remote code:** No.

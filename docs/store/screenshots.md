@@ -24,10 +24,11 @@ Use the reply as-is. Nothing in it is personal.
 
 ## Capture
 1. Open the demo conversation on chatgpt.com.
-2. Set the browser window so the capture area is 1280×800 (use DevTools device toolbar set to 1280×800 and "Capture screenshot", or a window-sizing tool and a screenshot utility).
+2. Page-only images: set the capture area to 1280×800 (DevTools device toolbar at 1280×800, then "Capture screenshot"). DevTools capture does **not** include the extension popup.
+   Popup images: use the OS screenshot tool (macOS: Cmd+Shift+4, then Space to capture a window, or drag a region), with the popup open. Resize or crop to 1280×800 or 640×400 afterwards.
 3. Shots to take:
    1. The demo chat with the extension popup open (Markdown / JSON buttons).
-   2. The popup after a successful export ("Exported N messages").
+   2. The popup after a successful export (it shows a success message with the message count).
    3. The downloaded Markdown file opened in a text editor.
 4. Check dimensions, remove alpha if your tool adds it, and review each image for personal data before uploading.
 

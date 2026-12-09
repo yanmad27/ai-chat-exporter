@@ -29,7 +29,7 @@ Listing text, permission justifications, and privacy answers: [`store/listing.md
 1. In https://console.cloud.google.com create or select a project.
 2. **APIs & Services → Library** → enable **Chrome Web Store API**.
 3. **OAuth consent screen**: choose **External**, set app name, support email, developer contact; skip scopes; add your own Google account as a **test user**.
-   - Warning: while the consent screen is in **Testing** status, Google expires refresh tokens after **7 days**. Either click **Publish app** (move to production; for this sensitive-free personal use the unverified-app warning is acceptable for your own account) or accept re-issuing the token each week.
+   - Warning: while the consent screen is in **Testing** status, Google expires refresh tokens after **7 days**. Either click **Publish app** (move to production; an unverified-app warning may appear for your own account, which is acceptable) or accept re-issuing the token each week.
 4. **Credentials → Create credentials → OAuth client ID**, type **Web application**, add authorized redirect URI `https://developers.google.com/oauthplayground`. Save the client ID (→ `CWS_CLIENT_ID`) and secret (→ `CWS_CLIENT_SECRET`).
 5. Get a refresh token with https://developers.google.com/oauthplayground:
    1. Gear icon → check **Use your own OAuth credentials**, enter the client ID and secret.
@@ -55,6 +55,10 @@ Note: PRs opened with `GITHUB_TOKEN` do not trigger other pull-request workflows
 2. release-please keeps a **release PR** open with the version bump and changelog.
 3. **Merge the release PR.** The workflow then creates the GitHub release, builds `dist/`, zips it and attaches the zip to the release, and, if all five secrets exist, uploads the zip to the Chrome Web Store (API v2 `:upload`) and submits it for review (`:publish`).
 4. If any secret is missing, only the store step is skipped, with a log line in the workflow run; the GitHub release and zip are still produced. You can upload that zip manually in the Dashboard.
+
+## Review behavior
+
+Automated publishing uses `skipReview: false`, so every upload goes through Chrome Web Store review before it goes live. The workflow waits out an in-progress upload (`uploadState` `IN_PROGRESS`) before it publishes.
 
 ## Verifying
 
