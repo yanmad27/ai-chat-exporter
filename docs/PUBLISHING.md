@@ -12,10 +12,9 @@ Listing text, permission justifications, and privacy answers: [`store/listing.md
    ```
    npm ci
    npm test
-   npm run build
-   cd dist && zip -r ../ai-chat-exporter.zip . && cd ..
+   npm run package
    ```
-   (The zip must contain `manifest.json` at its root.) A release zip is also attached to each GitHub release once automation is running.
+   This builds `dist/` and writes `release/ai-chat-exporter-<version>.zip` with `manifest.json` at its root. A release zip is also attached to each GitHub release once automation is running.
 4. In the Developer Dashboard click **Add new item** and upload the zip.
 5. **Store listing** tab: fill in from `docs/store/listing.md` (description, category, language), upload screenshots (see `docs/store/screenshots.md`) and the 128×128 icon.
 6. **Privacy** tab: enter the single purpose, each permission justification, the data-use answers and certifications, and the privacy policy URL `https://github.com/yanmad27/ai-chat-exporter/blob/main/PRIVACY.md` (all from `listing.md`).
@@ -51,14 +50,30 @@ Note: PRs opened with `GITHUB_TOKEN` do not trigger other pull-request workflows
 
 ## Part 4: Release flow
 
-1. Use **conventional commits** on `main`: `feat:` bumps the minor version, `fix:` the patch, and `feat!:` / a `BREAKING CHANGE:` footer the major (while 0.x, per release-please config). `docs:`/`chore:` alone do not produce a release.
-2. release-please keeps a **release PR** open with the version bump and changelog.
-3. **Merge the release PR.** The workflow then creates the GitHub release, builds `dist/`, zips it and attaches the zip to the release, and, if all five secrets exist, uploads the zip to the Chrome Web Store (API v2 `:upload`) and submits it for review (`:publish`).
-4. If any secret is missing, only the store step is skipped, with a log line in the workflow run; the GitHub release and zip are still produced. You can upload that zip manually in the Dashboard.
+The workflow is `.github/workflows/release.yml`; it runs on every push to `main`.
 
-## Review behavior
+1. Use **conventional commits** on `main`: `feat:` bumps the minor version, `fix:` the patch, and `feat!:` / a `BREAKING CHANGE:` footer the major (while 0.x, per release-please config). `docs:`/`chore:` alone do not produce a release. Older commits are not conventional and are ignored (the config starts from a bootstrap commit).
+2. release-please keeps a **release PR** open with the version bump and `CHANGELOG.md`. It bumps `package.json` and `src/manifest.json` together. The first release PR should move both from 0.1.0 to **0.2.0**: check its diff before merging.
+3. **Merge the release PR** (you do this; nothing merges automatically). The workflow's `publish` job then:
+   1. checks out the release tag, runs `npm ci` and `npm test`;
+   2. runs `npm run package` (build + `release/ai-chat-exporter-<version>.zip`);
+   3. attaches the zip to the GitHub release with `gh release upload --clobber`, so re-running a failed publish job safely replaces the asset;
+   4. runs `scripts/cws-publish.mjs`: OAuth refresh-token exchange, API v2 `:upload` (polling `fetchStatus` while the upload is `IN_PROGRESS`, bounded to 10 checks), then `:publish`.
+4. **Secrets behavior:**
+   - all five absent: a notice is logged, the store step is skipped and the job succeeds (the release and zip still exist; upload the zip manually if you wish);
+   - one to four present: the step **fails** and lists the missing secret names (never values);
+   - all five present: upload and submit.
+5. Publishing is always **with review**: `skipReview` is never set. After `:publish`, the script logs the item state and checks the submitted version; a mismatch with the zip's version only produces a `::warning::`, not a failure. Any HTTP error or bad state fails the job with a sanitized message (secrets and the access token are redacted and masked).
+6. If the store step fails, fix the cause (for example an expired token) and **re-run the failed job**. Note the store rejects an upload whose version was not increased, so if the first run already uploaded that version, finish from the Dashboard instead.
 
-Automated publishing uses `skipReview: false`, so every upload goes through Chrome Web Store review before it goes live. The workflow waits out an in-progress upload (`uploadState` `IN_PROGRESS`) before it publishes.
+## Recommended hardening
+
+The automation did **not** add an `environment:` line to the workflow: referencing a GitHub Environment auto-creates it, which is a repository-settings change that only you should make. To restrict the store credentials, you do the following:
+
+1. **Settings → Environments → New environment** named `chrome-web-store`. Under deployment branches, restrict it to `main`; optionally add required reviewers.
+2. Move the five `CWS_*` secrets from repository secrets into that environment's secrets.
+3. Add `environment: chrome-web-store` to the `publish` job in `.github/workflows/release.yml` (a small change you commit). Without step 2 first, the store step would see empty secrets and skip.
+4. Enable **branch protection** on `main` (require pull requests, restrict who can push), since anything merged to `main` can reach the release workflow. If you add required status checks, see the `GITHUB_TOKEN` note above.
 
 ## Verifying
 

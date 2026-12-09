@@ -27,10 +27,17 @@ Use the reply as-is. Nothing in it is personal.
 2. Page-only images: set the capture area to 1280×800 (DevTools device toolbar at 1280×800, then "Capture screenshot"). DevTools capture does **not** include the extension popup.
    Popup images: use the OS screenshot tool (macOS: Cmd+Shift+4, then Space to capture a window, or drag a region), with the popup open. Resize or crop to 1280×800 or 640×400 afterwards.
 3. Shots to take:
-   1. The demo chat with the extension popup open (Markdown / JSON buttons).
-   2. The popup after a successful export (it shows a success message with the message count).
-   3. The downloaded Markdown file opened in a text editor.
+   1. **Supported:** the demo chat with the popup open, showing the provider and the conversation title above the Export Markdown / Export JSON buttons.
+   2. **Success:** the popup after exporting, showing "Exported N messages as Markdown".
+   3. **Unsupported:** the popup on a non-chat tab (for example a blank new tab with a harmless page), showing "Open a conversation on a supported site to export it" and the supported-sites chip.
+   4. Optional, **failure with details:** the plain-language error with **Details** expanded. Only use a synthesized failure; the details contain codes and counts, never chat text.
+   5. The downloaded Markdown file opened in a text editor.
+
+   The popup follows the system light/dark setting. Capture in **light** for the main set; add a **dark** variant of one or two shots if you like (switch the OS appearance, reopen the popup).
 4. Check dimensions, remove alpha if your tool adds it, and review each image for personal data before uploading.
+
+## Reference previews
+`node tools/popup-preview/render.mjs [outDir]` renders every popup state (light and dark) with a mocked `chrome` API into a temporary folder, using a locally installed Chromium. Use them to see what each state should look like, but **store screenshots must come from the real extension** with a synthesized conversation, not from these mocks.
 
 ## Promo tile (optional, 440×280)
 Plain background with the icon and the text "AI Chat Exporter". Avoid third-party logos.

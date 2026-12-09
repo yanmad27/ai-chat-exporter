@@ -23,7 +23,9 @@ skipped, consecutive visible assistant messages are merged into one turn, images
 `[image]`/`[file]` placeholders, and ChatGPT's private-use citation markers (U+E200...U+E201,
 U+E202 field separators, and `【n†source】`) are removed from assistant prose only, never from
 code or user text. Unsupported content types are exported as `[unsupported content: <type>]`. If the backend path fails, the page-DOM
-extractor runs as a fallback. The popup reports which path was used, or why both failed
+extractor runs as a fallback. The popup shows a short message (for example that the page was
+read because the full history was unavailable). On failure it explains in plain language and
+keeps the technical code, such as `conversation-http-403`, and counts under **Details**
 (status codes and counts only, never message text).
 
 ## Build
@@ -41,10 +43,13 @@ npm test
 
 ## Usage
 
-Open a conversation (`https://chatgpt.com/c/<id>`), click the toolbar icon, then
-**Export Markdown** or **Export JSON**. The file is named
+Open a conversation (`https://chatgpt.com/c/<id>`) and click the toolbar icon. The popup shows
+the provider and the conversation title; choose **Export Markdown** or **Export JSON**. While
+exporting it shows progress, then a result such as "Exported N messages as Markdown" (with a
+note if some parts became placeholders or the page fallback was used). The file is named
 `<sanitized-title>-<YYYY-MM-DD>.md|json`. On any other tab the popup says to open a
-supported conversation. Only `user` and `assistant` messages are exported
+conversation on a supported site and lists the supported sites. The popup follows your light/dark
+system setting. Only `user` and `assistant` messages are exported
 (system/tool roles are skipped). Code blocks become fenced blocks with the language
 when known (content preserved exactly), KaTeX becomes `$…$` / `$$…$$`.
 
@@ -69,6 +74,17 @@ for that one request, then dropped: it is never returned to the popup, logged, s
 (no `chrome.storage`/`localStorage`), or sent anywhere else. Conversation data is never
 persisted or transmitted; it only goes into the file you download. No polling, no background script.
 
+## Releases & store
+
+Releases are made with [release-please](https://github.com/googleapis/release-please) and
+conventional commits (`feat:`, `fix:`, ...). Merging the release PR tags a release, attaches the
+store zip and, when configured, submits it to the Chrome Web Store.
+
+- [Privacy policy](PRIVACY.md)
+- [Store listing text](docs/store/listing.md)
+- [Store screenshots guide](docs/store/screenshots.md)
+- [Publishing guide](docs/PUBLISHING.md)
+
 ## Project layout
 
 ```
@@ -77,10 +93,13 @@ src/core/registry.js       provider list + findProvider(url); typedefs for the c
 src/core/formatters.js     toMarkdown, toJSON, makeFilename (DOM-agnostic)
 src/core/html-to-markdown.js  generic DOM -> Markdown converter
 src/providers/chatgpt.js   ChatGPT adapter: load() = backend, then DOM extract() (selectors isolated here)
-src/providers/chatgpt-backend.js  backend loader, payload -> Conversation, popup status text
+src/providers/chatgpt-backend.js  backend loader, payload -> Conversation, diagnostics
 src/content/content.js     injected script; exposes globalThis.__aiChatExporter.run()
-src/popup/                 popup UI + download logic
+src/popup/                 popup UI + download logic (view.js: pure view-model logic)
 scripts/build.mjs          esbuild bundling + manifest file check
+scripts/package.mjs        zips dist/ for the store and releases
+scripts/cws-publish.mjs    Chrome Web Store upload + submit (API v2)
+tools/popup-preview/       dev-only popup state previews (not shipped)
 test/                      vitest + jsdom; synthesized fixtures in test/fixtures/
 ```
 
@@ -110,7 +129,7 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
   Update `STRATEGIES` in `src/providers/chatgpt.js` (see "Updating selectors").
 - If ChatGPT lazy-renders/virtualizes turns of very long conversations, only rendered turns are exported.
 - Images, attachments, canvas, citations widgets and tool/system messages are not exported.
-- Single conversation only. No toolbar icon is bundled (Chrome shows a default).
+- Single conversation only.
 
 ## Updating selectors
 
