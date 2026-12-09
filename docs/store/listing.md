@@ -27,7 +27,7 @@ Why you may like it
 • Minimal permissions: it only runs when you click the icon, on the tab you are using.
 • Open source (MIT): https://github.com/yanmad27/ai-chat-exporter
 
-Exports may include hidden context that is already in the conversation data the site returns (custom instructions, memory, system text, tool results, reasoning summaries); it is flagged as hidden, and nothing extra is fetched. Files stay on your computer.
+Exports may include context the site already returns in the conversation data (custom instructions, memory, system text, tool results, reasoning summaries). Messages are labelled by type, ones the site marks hidden are flagged, and nothing extra is fetched. Files stay on your computer.
 
 Works with ChatGPT (chatgpt.com, chat.openai.com). To read your conversations (and, for multi-select, the list of your conversations), it makes requests to the same site you are already on, using your existing signed-in session, and sends nothing anywhere else. A multi-select export runs in the open tab while it works (keep the tab open; reloading or closing it stops the export). Limits: up to 500 conversations and 200 MiB per export; the list shows what ChatGPT's history returns, which may not include Project or GPT conversations, archived conversations or other workspaces.
 

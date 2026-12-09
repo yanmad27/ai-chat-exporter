@@ -66,7 +66,7 @@ describe('formatters', () => {
     expect(md).toContain('```python');
     expect(md.endsWith('\n')).toBe(true);
   });
-  it('json output roundtrips', () => {
+  it('json output keeps schemaVersion, title and message role/content', () => {
     const c = extract();
     const j = JSON.parse(serialize(c, 'json').text);
     expect(j.schemaVersion).toBe(1);

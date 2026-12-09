@@ -52,7 +52,7 @@ A bulk export covers up to 500 conversations and a 200 MiB archive. The list sho
 
 The extension does not sell, share, transfer or transmit your data to the developer or any third party. It does not use remote code; all code ships inside the extension package.
 
-The downloaded file contains your conversation text. It may also include hidden context that is present in the conversation data the site already returns for that conversation (custom instructions, memory, system text, tool results, reasoning summaries). The file flags such messages as hidden. The extension makes no additional request to obtain it, and this does not change where data goes: it is written only to the local file you download. Once saved, it is yours to handle; protect it as you would any sensitive document.
+The downloaded file contains your conversation text. It may also include context that is present in the conversation data the site already returns for that conversation (custom instructions, memory, system text, tool results, reasoning summaries). Each message is labelled by type, and messages the site marks as hidden are flagged `hidden`. The extension makes no additional request to obtain it, and this does not change where data goes: it is written only to the local file you download. Once saved, it is yours to handle; protect it as you would any sensitive document.
 
 ## Permissions
 

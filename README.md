@@ -18,10 +18,12 @@ same-origin requests the web app makes, using your existing session:
    path segment after `/c/` of the open tab.
 
 Only the branch ending at `current_node` is exported, in order and without merging messages.
-Everything present in that payload is kept as typed parts (text, code, execution output,
-reasoning, reasoning summary, context, image, attachment, unsupported), including **hidden
-context** (custom instructions, memory, system text, tool results, reasoning summaries), which is
-flagged `hidden`. Nothing extra is fetched to get it. Images and files are metadata only (no URLs
+Messages on that branch with a supported author role are normalized into typed parts (text, code,
+execution output, reasoning, reasoning summary, context, image, attachment, unsupported). This can
+include context the site returns (custom instructions, memory, system text, tool results,
+reasoning summaries); each message is labelled by type, and messages the site marks as hidden are
+flagged `hidden`. Nothing extra is fetched to get it. Unsupported content keeps only its type
+name, unknown fields are omitted, and empty messages are dropped. Images and files are metadata only (no URLs
 or bytes), and ChatGPT's private-use citation markers (U+E200...U+E201, U+E202 field separators)
 are removed from text. Unsupported content types are exported by type name only. If the backend path fails, the page-DOM
 extractor runs as a fallback. The popup shows a short message (for example that the page was
@@ -100,15 +102,19 @@ the same bytes whether you export it singly or inside a bulk ZIP.
   count), then one section per message: an `<!-- ace:message {...} -->` marker with its metadata,
   a `## User` / `## Assistant` / `## System (context)` / `## Tool ...` heading, and typed, labelled
   parts (fenced code, `**Execution output**`, `<details>` for reasoning, image/attachment
-  metadata lines). Content cannot forge a marker or a role heading.
+  metadata lines). The `ace:message` markers are the machine-readable message boundaries and content cannot forge one; ATX role headings (`## User` etc.) in message text outside code fences are escaped. Split on markers, not on headings.
 - **JSON** (`.json`): `schemaVersion: 1`, the conversation fields and every message with its typed
   `parts` and a flattened `content` string.
 - **JSONL** (`.jsonl`): one chat-style line per message (`role`, `content`, plus `type`, `index`,
   `hidden`, `parts`, ...), ready for tooling that expects chat transcripts.
 
-Hidden context is included and flagged (`hidden: true`; `[hidden]` in the Markdown heading) when it
-is present in the conversation data ChatGPT already returned; nothing extra is requested. User
-text is exported verbatim; reasoning summaries are labelled as summaries, not full reasoning.
+Context such as custom instructions, memory, system text, tool results and reasoning summaries is
+included when it is present in the conversation data ChatGPT already returned; nothing extra is
+requested. Each message carries its type, and messages the site marks as hidden are flagged
+(`hidden: true`; `[hidden]` in the Markdown heading). User
+text is trimmed but otherwise kept as written. Markdown output additionally normalizes line endings,
+neutralizes marker openers, escapes role headings and balances code fences; JSON and JSONL keep the
+(trimmed) text without those Markdown-only changes. Reasoning summaries are labelled as summaries, not full reasoning.
 
 Full specification: [docs/FORMAT.md](docs/FORMAT.md). Samples: [docs/examples/](docs/examples/).
 
