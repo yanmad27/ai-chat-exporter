@@ -1,4 +1,5 @@
 import { findProvider, providers } from '../core/registry.js';
+import { describeOutcome } from '../providers/chatgpt-backend.js';
 import { toMarkdown, toJSON, makeFilename } from '../core/formatters.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,11 +28,13 @@ async function exportAs(kind) {
     } catch (e) {
       return status(`Could not read this page (${e.message}). Reload the tab and try again.`, true);
     }
-    if (!result || !result.ok) return status(result ? result.error : 'Extraction failed.', true);
+    if (!result || !result.ok) {
+      return status(result && result.diagnostics ? describeOutcome(result.diagnostics, 0) : (result ? result.error : 'Extraction failed.'), true);
+    }
     const c = result.conversation;
     if (kind === 'md') download(toMarkdown(c), makeFilename(c, 'md'), 'text/markdown');
     else download(toJSON(c), makeFilename(c, 'json'), 'application/json');
-    status(`Exported ${c.messages.length} messages.`);
+    status(result.diagnostics ? describeOutcome(result.diagnostics, c.messages.length) : `Exported ${c.messages.length} messages.`);
   } catch (e) {
     status(`Export failed: ${e.message}`, true);
   }

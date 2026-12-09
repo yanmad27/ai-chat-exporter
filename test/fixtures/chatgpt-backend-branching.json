@@ -1,0 +1,137 @@
+{
+ "title": "Branchy",
+ "current_node": "a2",
+ "mapping": {
+  "root": {
+   "id": "root",
+   "parent": null,
+   "children": [
+    "u1"
+   ],
+   "message": null
+  },
+  "u1": {
+   "id": "u1",
+   "parent": "root",
+   "children": [
+    "a1"
+   ],
+   "message": {
+    "id": "u1",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Question one"
+     ]
+    }
+   }
+  },
+  "a1": {
+   "id": "a1",
+   "parent": "u1",
+   "children": [
+    "u2old",
+    "u2"
+   ],
+   "message": {
+    "id": "a1",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Answer one"
+     ]
+    }
+   }
+  },
+  "u2old": {
+   "id": "u2old",
+   "parent": "a1",
+   "children": [
+    "a2old"
+   ],
+   "message": {
+    "id": "u2old",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Old edited question"
+     ]
+    }
+   }
+  },
+  "a2old": {
+   "id": "a2old",
+   "parent": "u2old",
+   "children": [],
+   "message": {
+    "id": "a2old",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Old answer"
+     ]
+    }
+   }
+  },
+  "u2": {
+   "id": "u2",
+   "parent": "a1",
+   "children": [
+    "a2"
+   ],
+   "message": {
+    "id": "u2",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Question two"
+     ]
+    }
+   }
+  },
+  "a2": {
+   "id": "a2",
+   "parent": "u2",
+   "children": [],
+   "message": {
+    "id": "a2",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Answer two"
+     ]
+    }
+   }
+  }
+ }
+}

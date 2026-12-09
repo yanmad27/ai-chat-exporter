@@ -1,4 +1,5 @@
 import { htmlToMarkdown } from '../core/html-to-markdown.js';
+import { BackendError, loadFromBackend } from './chatgpt-backend.js';
 
 // All ChatGPT-specific selectors live here so they are easy to update.
 const SELECTORS = {
@@ -175,5 +176,23 @@ export const chatgpt = {
       messages,
       diagnostics: { counts },
     };
+  },
+  /**
+   * Backend first (chatgpt.com's own conversation endpoint), DOM extract as fallback.
+   * Diagnostics hold codes and counts only, never text.
+   */
+  async load(document, location, { fetch: fetchImpl } = {}) {
+    let backend = 'ok';
+    try {
+      const c = await loadFromBackend(location, fetchImpl, { fallbackTitle: titleFrom(document) });
+      c.diagnostics = { path: 'backend', backend: 'ok', dom: null };
+      return c;
+    } catch (e) {
+      backend = e instanceof BackendError ? e.code : 'unexpected';
+    }
+    let c;
+    try { c = chatgpt.extract(document, location); } catch { c = { messages: [], diagnostics: { counts: {} } }; }
+    c.diagnostics = { path: c.messages.length ? 'dom' : 'none', backend, dom: (c.diagnostics && c.diagnostics.counts) || {} };
+    return c;
   },
 };

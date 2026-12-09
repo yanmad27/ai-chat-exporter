@@ -1,0 +1,79 @@
+{
+ "title": "Content",
+ "current_node": "a2",
+ "mapping": {
+  "root": {
+   "id": "root",
+   "parent": null,
+   "children": [
+    "u1"
+   ],
+   "message": null
+  },
+  "u1": {
+   "id": "u1",
+   "parent": "root",
+   "children": [
+    "a1"
+   ],
+   "message": {
+    "id": "u1",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "multimodal_text",
+     "parts": [
+      {
+       "content_type": "image_asset_pointer",
+       "asset_pointer": "file-service://SECRET-POINTER",
+       "size_bytes": 1
+      },
+      "Look at this"
+     ]
+    }
+   }
+  },
+  "a1": {
+   "id": "a1",
+   "parent": "u1",
+   "children": [
+    "a2"
+   ],
+   "message": {
+    "id": "a1",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Here:\n\n```python\nprint(1)\n\n\nprint(2)\n```\nDone"
+     ]
+    }
+   }
+  },
+  "a2": {
+   "id": "a2",
+   "parent": "a1",
+   "children": [],
+   "message": {
+    "id": "a2",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "code",
+     "language": "javascript",
+     "text": "let a = `x`;\n"
+    }
+   }
+  }
+ }
+}

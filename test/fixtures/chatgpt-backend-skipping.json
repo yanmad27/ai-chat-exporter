@@ -1,0 +1,221 @@
+{
+ "title": "",
+ "current_node": "a2",
+ "mapping": {
+  "root": {
+   "id": "root",
+   "parent": null,
+   "children": [
+    "s"
+   ],
+   "message": null
+  },
+  "s": {
+   "id": "s",
+   "parent": "root",
+   "children": [
+    "u1"
+   ],
+   "message": {
+    "id": "s",
+    "author": {
+     "role": "system"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "system prompt"
+     ]
+    }
+   }
+  },
+  "u1": {
+   "id": "u1",
+   "parent": "s",
+   "children": [
+    "h"
+   ],
+   "message": {
+    "id": "u1",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Hi"
+     ]
+    }
+   }
+  },
+  "h": {
+   "id": "h",
+   "parent": "u1",
+   "children": [
+    "th"
+   ],
+   "message": {
+    "id": "h",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {
+     "is_visually_hidden_from_conversation": true
+    },
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "hidden"
+     ]
+    }
+   }
+  },
+  "th": {
+   "id": "th",
+   "parent": "h",
+   "children": [
+    "tc"
+   ],
+   "message": {
+    "id": "th",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "thoughts",
+     "thoughts": [
+      {
+       "content": "secret thought"
+      }
+     ]
+    }
+   }
+  },
+  "tc": {
+   "id": "tc",
+   "parent": "th",
+   "children": [
+    "tool"
+   ],
+   "message": {
+    "id": "tc",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "browser",
+    "metadata": {},
+    "content": {
+     "content_type": "code",
+     "language": "unknown",
+     "text": "search(\"x\")"
+    }
+   }
+  },
+  "tool": {
+   "id": "tool",
+   "parent": "tc",
+   "children": [
+    "mc"
+   ],
+   "message": {
+    "id": "tool",
+    "author": {
+     "role": "tool"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "tool output"
+     ]
+    }
+   }
+  },
+  "mc": {
+   "id": "mc",
+   "parent": "tool",
+   "children": [
+    "a1"
+   ],
+   "message": {
+    "id": "mc",
+    "author": {
+     "role": "user"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "model_editable_context",
+     "model_set_context": "memory"
+    }
+   }
+  },
+  "a1": {
+   "id": "a1",
+   "parent": "mc",
+   "children": [
+    "ex"
+   ],
+   "message": {
+    "id": "a1",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Part one citeturn0search0 with source 【3†example.com】."
+     ]
+    }
+   }
+  },
+  "ex": {
+   "id": "ex",
+   "parent": "a1",
+   "children": [
+    "a2"
+   ],
+   "message": {
+    "id": "ex",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "execution_output",
+     "text": "out"
+    }
+   }
+  },
+  "a2": {
+   "id": "a2",
+   "parent": "ex",
+   "children": [],
+   "message": {
+    "id": "a2",
+    "author": {
+     "role": "assistant"
+    },
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Part two"
+     ]
+    }
+   }
+  }
+ }
+}

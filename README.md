@@ -2,8 +2,26 @@
 
 Chrome/Chromium Manifest V3 extension that exports the open ChatGPT conversation
 (`chatgpt.com`, `chat.openai.com`) to a local **Markdown** or **JSON** file.
-Everything runs in your browser: no network calls, no analytics, no remote code,
-no backend API, no tokens read. Extraction reads the already-rendered page DOM.
+Everything runs in your browser: no analytics, no remote code, no third-party hosts.
+See "How it works" and "Permissions & privacy" for the one same-origin request it makes.
+
+## How it works
+
+On click, the popup injects the bundled script into the active chatgpt.com tab (isolated
+world). The script first loads the conversation from ChatGPT's own backend, the same two
+same-origin requests the web app makes, using your existing session:
+
+1. `GET /api/auth/session` (credentials included) to obtain the session `accessToken`.
+2. `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>`, where `<id>` is the
+   path segment after `/c/` of the open tab.
+
+Only the branch ending at `current_node` is exported. User and assistant messages are kept;
+system/tool/hidden messages, reasoning ("thoughts"), tool calls and execution output are
+skipped, consecutive visible assistant messages are merged into one turn, images/files become
+`[image]`/`[file]` placeholders, and ChatGPT's private-use citation markers (U+E200...U+E201,
+U+E202/U+E203, and `【n†source】`) are removed. If the backend path fails, the page-DOM
+extractor runs as a fallback. The popup reports which path was used, or why both failed
+(status codes and counts only, never message text).
 
 ## Build
 
@@ -34,12 +52,19 @@ users often type Markdown or code. In the Markdown export each message sits unde
 outside fences are escaped so turn boundaries stay unambiguous. Link URLs are limited to
 http(s)/mailto.
 
-## Permissions rationale
+## Permissions & privacy
 
 `activeTab` + `scripting` only; **no host permissions** and no always-on content
 script. The extractor is injected into the current tab only after you click the
 toolbar button, and only if the tab URL matches a registered provider. This is
 narrower than a matched content script, which would run on every ChatGPT page load.
+
+The backend requests go only to the tab's own origin (`chatgpt.com` / `chat.openai.com`) and
+only for the open conversation; a same-origin fetch from the injected script needs no host
+permission. The session access token is held in a local variable inside the injected code, used
+for that one request, then dropped: it is never returned to the popup, logged, stored
+(no `chrome.storage`/`localStorage`), or sent anywhere else. Conversation data is never
+persisted or transmitted; it only goes into the file you download. No polling, no background script.
 
 ## Project layout
 
@@ -48,7 +73,8 @@ src/manifest.json          MV3 manifest (copied to dist/)
 src/core/registry.js       provider list + findProvider(url); typedefs for the contract
 src/core/formatters.js     toMarkdown, toJSON, makeFilename (DOM-agnostic)
 src/core/html-to-markdown.js  generic DOM -> Markdown converter
-src/providers/chatgpt.js   ChatGPT adapter (all selectors isolated here)
+src/providers/chatgpt.js   ChatGPT adapter: load() = backend, then DOM extract() (selectors isolated here)
+src/providers/chatgpt-backend.js  backend loader, payload -> Conversation, popup status text
 src/content/content.js     injected script; exposes globalThis.__aiChatExporter.run()
 src/popup/                 popup UI + download logic
 scripts/build.mjs          esbuild bundling + manifest file check
@@ -68,7 +94,13 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
 
 ## Known limitations
 
-- Turn detection uses ordered fallbacks (`[data-message-author-role]`, `[data-turn]`,
+- The backend path relies on undocumented endpoints (`/api/auth/session`,
+  `/backend-api/conversation/<id>`) that may change; ChatGPT may in future require extra headers or
+  sentinel/anti-bot tokens, in which case the request fails (e.g. `conversation-http-403`) and the
+  DOM fallback is used. Such headers are not imitated. Failure codes: `no-conversation-id`,
+  `session-http-<status>`, `no-token`, `conversation-http-<status>`, `bad-payload`, `empty`, `network`.
+- The newer ChatGPT app shell exposes no recognizable turns to the DOM fallback (0 turns found).
+- Turn detection (DOM fallback) uses ordered fallbacks (`[data-message-author-role]`, `[data-turn]`,
   `article[data-testid^=conversation-turn]`, sr-only "You said:"/"ChatGPT said:" headings) and is
   **not verified against live chatgpt.com**; it may break when ChatGPT changes its markup.
   Update `STRATEGIES` in `src/providers/chatgpt.js` (see "Updating selectors").
