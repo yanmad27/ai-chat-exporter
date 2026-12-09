@@ -1,0 +1,17 @@
+{
+  "name": "ai-chat-exporter",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Chrome MV3 extension that exports an open AI chat conversation to Markdown or JSON.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
+  }
+}

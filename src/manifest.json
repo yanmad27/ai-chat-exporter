@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "AI Chat Exporter",
+  "version": "0.1.0",
+  "description": "Export the open ChatGPT conversation to Markdown or JSON. Runs locally; no network access.",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "Export conversation",
+    "default_popup": "popup.html"
+  }
+}

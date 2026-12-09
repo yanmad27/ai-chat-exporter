@@ -1,0 +1,73 @@
+# AI Chat Exporter
+
+Chrome/Chromium Manifest V3 extension that exports the open ChatGPT conversation
+(`chatgpt.com`, `chat.openai.com`) to a local **Markdown** or **JSON** file.
+Everything runs in your browser: no network calls, no analytics, no remote code,
+no backend API, no tokens read. Extraction reads the already-rendered page DOM.
+
+## Build
+
+```sh
+npm ci
+npm run build   # bundles to dist/ and verifies every file referenced by manifest.json exists
+npm test
+```
+
+## Load the extension
+
+1. Open `chrome://extensions`, enable **Developer mode**.
+2. **Load unpacked** → choose the `dist/` folder.
+
+## Usage
+
+Open a conversation (`https://chatgpt.com/c/<id>`), click the toolbar icon, then
+**Export Markdown** or **Export JSON**. The file is named
+`<sanitized-title>-<YYYY-MM-DD>.md|json`. On any other tab the popup says to open a
+supported conversation. Only `user` and `assistant` messages are exported
+(system/tool roles are skipped). Code blocks become fenced blocks with the language
+when known.
+
+## Permissions rationale
+
+`activeTab` + `scripting` only; **no host permissions** and no always-on content
+script. The extractor is injected into the current tab only after you click the
+toolbar button, and only if the tab URL matches a registered provider. This is
+narrower than a matched content script, which would run on every ChatGPT page load.
+
+## Project layout
+
+```
+src/manifest.json          MV3 manifest (copied to dist/)
+src/core/registry.js       provider list + findProvider(url); typedefs for the contract
+src/core/formatters.js     toMarkdown, toJSON, makeFilename (DOM-agnostic)
+src/core/html-to-markdown.js  generic DOM -> Markdown converter
+src/providers/chatgpt.js   ChatGPT adapter (all selectors isolated here)
+src/content/content.js     injected script; exposes globalThis.__aiChatExporter.run()
+src/popup/                 popup UI + download logic
+scripts/build.mjs          esbuild bundling + manifest file check
+test/                      vitest + jsdom; synthesized fixtures in test/fixtures/
+```
+
+## Adding a provider
+
+1. Create `src/providers/<name>.js` exporting `{ id, displayName, matches(url), extract(document, location) }`;
+   `extract` returns `{ provider, title, url, exportedAt, messages: [{ index, role: 'user'|'assistant', content }] }`
+   with `content` as Markdown (reuse `htmlToMarkdown`). Keep selectors in that file.
+2. Import it in `src/core/registry.js` and add it to `providers`.
+3. Add the site's host pattern handling in `matches` (and, if the site is not
+   chatgpt.com, nothing else is needed for `activeTab` to work).
+4. Add a synthesized fixture in `test/fixtures/` and tests for extraction and URL matching.
+5. `npm test && npm run build`.
+
+## Known limitations
+
+- Selectors (`data-message-author-role`, `.markdown`, `.whitespace-pre-wrap`) are based on
+  known ChatGPT markup and **have not been verified against live chatgpt.com**; they may
+  break when ChatGPT changes its markup. Update them in `src/providers/chatgpt.js`.
+- If ChatGPT lazy-renders/virtualizes turns of very long conversations, only rendered turns are exported.
+- Images, attachments, canvas, citations widgets and tool/system messages are not exported.
+- Single conversation only. No toolbar icon is bundled (Chrome shows a default).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
