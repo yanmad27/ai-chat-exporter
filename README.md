@@ -3,7 +3,7 @@
 # AI Chat Exporter
 
 Chrome/Chromium Manifest V3 extension that exports the open ChatGPT conversation
-(`chatgpt.com`, `chat.openai.com`) to local **Markdown** or **JSON** files: the open conversation, or several you select, together in a **ZIP**.
+(`chatgpt.com`, `chat.openai.com`) to local **Markdown**, **JSON** or **JSONL** files: the open conversation, or several you select, together in a **ZIP**.
 Everything runs in your browser: no analytics, no remote code, no third-party hosts.
 See "How it works" and "Permissions & privacy" for the same-origin requests it makes.
 
@@ -17,12 +17,13 @@ same-origin requests the web app makes, using your existing session:
 2. `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>`, where `<id>` is the
    path segment after `/c/` of the open tab.
 
-Only the branch ending at `current_node` is exported. User and assistant messages are kept;
-system/tool/hidden messages, reasoning ("thoughts"), tool calls and execution output are
-skipped, consecutive visible assistant messages are merged into one turn, images/files become
-`[image]`/`[file]` placeholders, and ChatGPT's private-use citation markers (U+E200...U+E201,
-U+E202 field separators, and `【n†source】`) are removed from assistant prose only, never from
-code or user text. Unsupported content types are exported as `[unsupported content: <type>]`. If the backend path fails, the page-DOM
+Only the branch ending at `current_node` is exported, in order and without merging messages.
+Everything present in that payload is kept as typed parts (text, code, execution output,
+reasoning, reasoning summary, context, image, attachment, unsupported), including **hidden
+context** (custom instructions, memory, system text, tool results, reasoning summaries), which is
+flagged `hidden`. Nothing extra is fetched to get it. Images and files are metadata only (no URLs
+or bytes), and ChatGPT's private-use citation markers (U+E200...U+E201, U+E202 field separators)
+are removed from text. Unsupported content types are exported by type name only. If the backend path fails, the page-DOM
 extractor runs as a fallback. The popup shows a short message (for example that the page was
 read because the full history was unavailable). On failure it explains in plain language and
 keeps the technical code, such as `conversation-http-403`, and counts under **Details**
@@ -43,7 +44,7 @@ happen only when you open the list or start an export.
 
 1. Click the toolbar icon on a chatgpt.com page and choose **Select conversations…**.
 2. Tick the conversations you want (search, select all loaded, load more as needed).
-3. Choose **Markdown** or **JSON**, then **Export as .zip**.
+3. Choose **Markdown**, **JSON** or **JSONL**, then **Export as .zip**.
 4. Watch the progress; **Cancel** interrupts the current request at once; conversations that already
    finished are kept in a partial ZIP. A summary shows exported, skipped and failed counts.
 5. The ZIP downloads like a normal file. **Download again** is available for up to 10 minutes.
@@ -52,7 +53,7 @@ The export runs in the open tab, so it continues if you close the popup. Reloadi
 the tab stops it. Conversations are fetched one at a time with about a 500 ms pause, and with back-off
 (honouring `Retry-After`) on rate limits and server errors.
 
-The ZIP contains one file per conversation (same format as a single export, with unique filenames),
+The ZIP contains one file per conversation (byte-identical to a single export of that conversation, with unique filenames),
 plus `index.md` and `index.json` listing every selected conversation, its date, the file it was
 written to, and the reason for any that were skipped, failed or cancelled. It is named
 `ai-chat-exporter-<YYYY-MM-DD>-<N>-conversations.zip`.
@@ -81,21 +82,35 @@ npm test
 ## Usage
 
 Open a conversation (`https://chatgpt.com/c/<id>`) and click the toolbar icon. The popup shows
-the provider and the conversation title; choose **Export Markdown** or **Export JSON**. While
-exporting it shows progress, then a result such as "Exported N messages as Markdown" (with a
-note if some parts became placeholders or the page fallback was used). The file is named
-`<sanitized-title>-<YYYY-MM-DD>.md|json`. On any other tab the popup says to open a
-conversation on a supported site and lists the supported sites. The popup follows your light/dark
-system setting. Only `user` and `assistant` messages are exported
-(system/tool roles are skipped). Code blocks become fenced blocks with the language
-when known (content preserved exactly), KaTeX becomes `$…$` / `$$…$$`.
+the provider and the conversation title; choose **Export Markdown** (primary), **Export JSON** or
+**Export JSONL**. While exporting it shows progress, then a result such as "Exported N messages as
+Markdown" (with a note if some parts became placeholders or the page fallback was used). The file
+is named `<sanitized-title>-<YYYY-MM-DD>.md|json|jsonl`. A note under the buttons says exports may
+include hidden context when the site provides it. For several conversations use **Select
+conversations…**, tick them, pick Markdown, JSON or JSONL, and export a ZIP. On any other tab the
+popup says to open a conversation on a supported site and lists the supported sites. The popup
+follows your light/dark system setting.
 
-**Escaping:** assistant text is converted from HTML, so Markdown metacharacters in it are
-escaped (never inside code). **User messages are exported verbatim and unescaped**, because
-users often type Markdown or code. In the Markdown export each message sits under a
-`## User` / `## Assistant` heading; unclosed code fences are closed and fake role headings
-outside fences are escaped so turn boundaries stay unambiguous. Link URLs are limited to
-http(s)/mailto.
+## Output formats
+
+All three come from one canonical conversation model (schema v1). The same conversation exports to
+the same bytes whether you export it singly or inside a bulk ZIP.
+
+- **Markdown** (`.md`): YAML frontmatter (schema, id, title, url, provider, model, dates, message
+  count), then one section per message: an `<!-- ace:message {...} -->` marker with its metadata,
+  a `## User` / `## Assistant` / `## System (context)` / `## Tool ...` heading, and typed, labelled
+  parts (fenced code, `**Execution output**`, `<details>` for reasoning, image/attachment
+  metadata lines). Content cannot forge a marker or a role heading.
+- **JSON** (`.json`): `schemaVersion: 1`, the conversation fields and every message with its typed
+  `parts` and a flattened `content` string.
+- **JSONL** (`.jsonl`): one chat-style line per message (`role`, `content`, plus `type`, `index`,
+  `hidden`, `parts`, ...), ready for tooling that expects chat transcripts.
+
+Hidden context is included and flagged (`hidden: true`; `[hidden]` in the Markdown heading) when it
+is present in the conversation data ChatGPT already returned; nothing extra is requested. User
+text is exported verbatim; reasoning summaries are labelled as summaries, not full reasoning.
+
+Full specification: [docs/FORMAT.md](docs/FORMAT.md). Samples: [docs/examples/](docs/examples/).
 
 ## Permissions & privacy
 
@@ -139,7 +154,7 @@ store zip and, when configured, submits it to the Chrome Web Store.
 ```
 src/manifest.json          MV3 manifest (copied to dist/)
 src/core/registry.js       provider list + findProvider(url); typedefs for the contract
-src/core/formatters.js     toMarkdown, toJSON, makeFilename (DOM-agnostic)
+src/core/formatters.js     serialize (markdown/json/jsonl), makeFilename (DOM-agnostic)
 src/core/zip.js            dependency-free ZIP writer, unique filenames, size cap
 src/core/bulk-export.js    sequential bulk runner: pacing, retries, cancel, partial ZIP, index files
 src/core/html-to-markdown.js  generic DOM -> Markdown converter

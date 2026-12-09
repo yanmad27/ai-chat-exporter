@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Chrome MV3 extension that exports an open AI chat conversation to Markdown or JSON.",
+  "description": "Chrome MV3 extension that exports an open AI chat conversation to Markdown, JSON or JSONL.",
   "scripts": {
     "build": "node scripts/build.mjs",
     "package": "npm run build && node scripts/package.mjs",

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toMarkdown } from '../../src/core/formatters.js';
+import { serialize } from '../../src/core/formatters.js';
 import { build } from '../../scripts/build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,10 +21,10 @@ const MESSAGES = [
   { role: 'assistant', content: 'Sure! Here is a simple packing list:\n\n- Water (2 L) and a filter\n- Trail snacks and a small stove\n- Rain jacket, warm layer, map' },
   { role: 'user', content: 'How much water should I bring for two days?' },
   { role: 'assistant', content: 'Roughly 2 litres per day, so:\n\n```js\nconst days = 2;\nconst litres = days * 2;\nconsole.log(litres); // 4\n```' },
-].map((m, index) => ({ index, ...m }));
-const conv = { provider: 'ChatGPT', title: TITLE, url: CHAT_URL, exportedAt: '2026-12-09T10:00:00.000Z', messages: MESSAGES };
+].map((m, index) => ({ index, id: `msg-${index + 1}`, type: 'message', createdAt: '2026-12-09T09:0' + index + ':00.000Z', model: m.role === 'assistant' ? 'demo-model' : null, hidden: false, ...m }));
+const conv = { schemaVersion: 1, provider: 'chatgpt', source: 'backend', id: 'demo-0001', title: TITLE, url: CHAT_URL, model: 'demo-model', models: ['demo-model'], createdAt: '2026-12-09T09:00:00.000Z', updatedAt: '2026-12-09T09:30:00.000Z', exportedAt: '2026-12-09T10:00:00.000Z', messages: MESSAGES };
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const MD = esc(toMarkdown(conv));
+const MD = esc(serialize(conv, 'markdown').text.split('\n').slice(0, 52).join('\n'));
 
 function findChrome() {
   if (process.argv[2]) return process.argv[2];
@@ -61,11 +61,11 @@ const litres = days * 2;
 console.log(litres); // 4</pre></div>`;
 
 const SCENES = [
-  { file: '01-export-light.png', state: { url: OK_URL, title: TITLE, exec: null }, caption: 'Export any conversation to Markdown or JSON' },
+  { file: '01-export-light.png', state: { url: OK_URL, title: TITLE, exec: null }, caption: 'Export any conversation to Markdown, JSON or JSONL' },
   { file: '02-success-light.png', state: { url: OK_URL, title: TITLE, click: 'md', exec: { ok: true, conversation: conv, diagnostics: { path: 'backend', backend: 'ok', unsupported: 0, dom: null } } }, caption: 'One click, saved straight to your downloads' },
   { file: '03-export-dark.png', dark: true, state: { url: OK_URL, title: TITLE, click: 'md', exec: { ok: true, conversation: conv, diagnostics: { path: 'backend', backend: 'ok', unsupported: 0, dom: null } } }, caption: 'Follows your light or dark theme' },
   { file: '04-unsupported-light.png', page: 'blank', state: { url: 'https://example.com/', title: 'Example Domain', exec: null }, caption: 'Only works on supported chat pages' },
-  { file: '05-markdown-output.png', editor: true, state: { url: OK_URL, title: TITLE, click: 'md', exec: { ok: true, conversation: conv, diagnostics: { path: 'backend', backend: 'ok', unsupported: 0, dom: null } } }, caption: 'Clean Markdown you can keep, search and share' },
+  { file: '05-markdown-output.png', editor: true, state: { url: OK_URL, title: TITLE, click: 'md', exec: { ok: true, conversation: conv, diagnostics: { path: 'backend', backend: 'ok', unsupported: 0, dom: null } } }, caption: 'Structured Markdown with metadata, ready for people and agents' },
 ];
 
 const tmp = mkdtempSync(join(tmpdir(), 'store-assets-'));
@@ -101,7 +101,7 @@ SCENES.forEach((s, i) => {
   const ph = Number(/data-h="(\d+)"/.exec(dom)?.[1]);
   if (!ph || ph >= 600) throw new Error(`bad popup height for scene ${i}: ${ph}`);
   console.log(`scene ${i} popup content height: ${ph}px`);
-  const body = s.editor ? `<div class="side"><b>Documents</b><div class="on">weekend-hiking-trip.md</div></div><div class="editor">${MD}</div>`
+  const body = s.editor ? `<div class="side"><b>Documents</b><div class="on">weekend-hiking-trip.md</div></div><div class="editor" style="padding-right:400px;overflow-wrap:anywhere">${MD}</div>`
     : s.page === 'blank' ? `<div class="chat" style="left:0;width:750px;padding:40px 60px"><h2>Example Domain</h2><p>This is a plain web page, not a chat. The extension reports that it cannot export here.</p></div>`
     : `<div class="side"><b>Chats</b><div class="on">${TITLE}</div><div>Garden watering schedule</div><div>Recipe ideas for dinner</div><div>Learning basic chess</div></div><div class="chat">${CHAT}</div>`;
   const url = s.page === 'blank' ? 'example.com' : s.editor ? 'notes — weekend-hiking-trip.md' : 'chat.example/c/demo';
@@ -112,6 +112,6 @@ SCENES.forEach((s, i) => {
   shoot(`scene${i}.html`, join(shots, s.file), 1280, 800);
 });
 
-writeFileSync(join(tmp, 'promo.html'), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><body style="width:440px;height:280px"><div class="promo"><img src="icon.svg"><h1>AI Chat Exporter</h1><p>Save chats as Markdown or JSON</p></div>`);
+writeFileSync(join(tmp, 'promo.html'), `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="scene.css"><body style="width:440px;height:280px"><div class="promo"><img src="icon.svg"><h1>AI Chat Exporter</h1><p>Save chats as Markdown, JSON or JSONL</p></div>`);
 shoot('promo.html', join(root, 'docs/store/promo-440x280.png'), 440, 280);
 rmSync(tmp, { recursive: true, force: true });

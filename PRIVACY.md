@@ -1,15 +1,15 @@
 # Privacy Policy — AI Chat Exporter
 
-Effective date: 2026-12-09 (updated 2026-12-09 to describe multi-select export)
+Effective date: 2026-12-09 (updated 2026-12-09 to describe multi-select export and hidden context in exports)
 
-AI Chat Exporter is a Chrome extension that exports ChatGPT conversations you choose, the one open in your browser or several you select, to Markdown or JSON files. This policy describes exactly what it does with data.
+AI Chat Exporter is a Chrome extension that exports ChatGPT conversations you choose, the one open in your browser or several you select, to Markdown, JSON or JSONL files. This policy describes exactly what it does with data.
 
 ## Summary
 
 - The developer collects **nothing**. There are no servers, no analytics, no telemetry, no accounts and no advertising.
 - Conversation content, conversation titles and your session token are processed **locally in your browser**. They never leave your device except in requests to the ChatGPT origin you are signed into.
 - The only network requests the extension makes go **back to the same ChatGPT site the page is already on** (`https://chatgpt.com` or `https://chat.openai.com`), using your existing signed-in session. Nothing is sent to any other host.
-- The export is a **file you download** to your own computer (one Markdown/JSON file, or a ZIP).
+- The export is a **file you download** to your own computer (one Markdown, JSON or JSONL file, or a ZIP).
 
 ## What the extension does
 
@@ -20,7 +20,7 @@ When you click the extension icon on a ChatGPT page (any page on `https://chatgp
 1. `/api/auth/session` to obtain a short-lived access token.
 2. `/backend-api/conversation/<id>` for the open conversation, sending that token back to the same origin.
 3. If that fails, the extension falls back to reading the conversation text from the page's DOM.
-4. The result is converted to Markdown or JSON in the popup and saved through a normal browser download.
+4. The result is converted to Markdown, JSON or JSONL in the popup and saved through a normal browser download.
 
 **Multi-select (bulk) export** (conversations you select in a list):
 
@@ -52,7 +52,7 @@ A bulk export covers up to 500 conversations and a 200 MiB archive. The list sho
 
 The extension does not sell, share, transfer or transmit your data to the developer or any third party. It does not use remote code; all code ships inside the extension package.
 
-The downloaded file contains your conversation text. Once saved, it is yours to handle; protect it as you would any sensitive document.
+The downloaded file contains your conversation text. It may also include hidden context that is present in the conversation data the site already returns for that conversation (custom instructions, memory, system text, tool results, reasoning summaries). The file flags such messages as hidden. The extension makes no additional request to obtain it, and this does not change where data goes: it is written only to the local file you download. Once saved, it is yours to handle; protect it as you would any sensitive document.
 
 ## Permissions
 

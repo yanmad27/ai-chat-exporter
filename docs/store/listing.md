@@ -7,18 +7,18 @@ AI Chat Exporter
 
 ## Short description (max 132 characters)
 ```
-Export ChatGPT conversations to Markdown or JSON, one at a time or many in a ZIP. Runs locally; nothing is sent to us.
+Export ChatGPT chats to Markdown, JSON or JSONL, one at a time or many in a ZIP. Runs locally; nothing is sent to us.
 ```
-(118 characters.)
+(117 characters.)
 
 ## Long description
 ```
-AI Chat Exporter saves ChatGPT conversations to files on your computer, as Markdown or JSON. Export the one you have open, or select several and download them together in a ZIP.
+AI Chat Exporter saves ChatGPT conversations to files on your computer, as Markdown, JSON or JSONL. Export the one you have open, or select several and download them together in a ZIP.
 
 How it works
 • Open a conversation on chatgpt.com (or chat.openai.com).
 • Click the extension icon.
-• Choose Markdown or JSON. A file downloads.
+• Choose Export Markdown, Export JSON or Export JSONL. A file downloads.
 • To export several: choose "Select conversations…", tick the ones you want (search, select all loaded, load more), and export them as a .zip. The ZIP has one file per conversation plus an index (index.md and index.json). You can cancel; while the tab stays open you get a ZIP of what was already exported.
 
 Why you may like it
@@ -26,6 +26,8 @@ Why you may like it
 • Local: conversations are converted inside your browser and saved as a normal download.
 • Minimal permissions: it only runs when you click the icon, on the tab you are using.
 • Open source (MIT): https://github.com/yanmad27/ai-chat-exporter
+
+Exports may include hidden context that is already in the conversation data the site returns (custom instructions, memory, system text, tool results, reasoning summaries); it is flagged as hidden, and nothing extra is fetched. Files stay on your computer.
 
 Works with ChatGPT (chatgpt.com, chat.openai.com). To read your conversations (and, for multi-select, the list of your conversations), it makes requests to the same site you are already on, using your existing signed-in session, and sends nothing anywhere else. A multi-select export runs in the open tab while it works (keep the tab open; reloading or closing it stops the export). Limits: up to 500 conversations and 200 MiB per export; the list shows what ChatGPT's history returns, which may not include Project or GPT conversations, archived conversations or other workspaces.
 
@@ -41,7 +43,7 @@ Productivity (alternative: Tools).
 English.
 
 ## Single purpose
-Export user-selected ChatGPT conversations to local Markdown or JSON files, individually or together in a ZIP.
+Export user-selected ChatGPT conversations to local Markdown, JSON or JSONL files, individually or together in a ZIP.
 
 ## Permission justifications
 
