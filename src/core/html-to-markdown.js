@@ -151,6 +151,8 @@ function render(node, ctx) {
       const src = node.getAttribute('src') || '';
       return /^https?:/i.test(src) ? `![${escapeText(node.getAttribute('alt') || '')}](${encodeUrl(src)})` : '';
     }
+    case 'input':
+      return node.getAttribute('type') === 'checkbox' ? stash(ctx, node.hasAttribute('checked') || node.checked ? '[x]' : '[ ]') : '';
     case 'table': return renderTable(node, ctx);
     default: return renderChildren(node, ctx);
   }

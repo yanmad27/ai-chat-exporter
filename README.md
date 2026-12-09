@@ -85,9 +85,17 @@ matched nothing. To report the real structure without leaking your chat:
 2. Paste the entire contents of `tools/dom-probe.js` and press Enter.
 3. Copy the printed skeleton into an issue.
 
-The probe prints tag names, class tokens, `role`, child counts, `data-*` attribute *names*, and values
-only for `data-testid`, `data-turn`, `data-message-author-role` (`data-message-id` is replaced by
-`<id>`), plus the URL path with IDs masked. It prints no message text. Review it before sharing.
+The probe prints only fixed categories, never page-supplied strings: the URL path as a shape
+(`/g/:seg/c/:seg`, only `c`, `g`, `project` kept), standard HTML tag names, `data-turn` /
+`data-message-author-role` values in {user, assistant, system, tool}, `data-testid` only if it is
+`conversation-turn[-N]`, `composer` or `turn-action`, a short class allowlist (`markdown`, `prose`,
+`sr-only`, `katex`, `cm-content`, …; `language-*` becomes `language-:x`; other classes and attributes
+appear only as counts like `.+12` / `[+3 data-*]`), and child counts. No text, `aria-label`, `title`,
+`alt` or `href` values. Still review the output before sharing.
+
+The exact live ChatGPT Project URL shape is unconfirmed; URL matching accepts `/c/<id>` with up to two
+prefix segments (`/g/<gizmo-or-project>/c/<id>`, `/project/<x>/c/<id>`) and rejects `settings`, `gpts`,
+`share`, `auth`, `admin` prefixes.
 
 ## License
 

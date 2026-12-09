@@ -189,13 +189,13 @@ describe('chatgpt live-structure hardening (project conversation)', () => {
   const PURL = 'https://chatgpt.com/g/g-p-0001-demo/c/6789-abc';
   const run = () => chatgpt.extract(load('chatgpt-project-live.html'), { href: PURL });
   it('matches project-scoped URLs, rejects non-conversation pages', () => {
-    for (const u of [PURL, 'https://chatgpt.com/project/p-1/c/abc', 'https://chatgpt.com/c/abc-123']) expect(findProvider(u)).toBe(chatgpt);
-    for (const u of ['https://chatgpt.com/', 'https://chatgpt.com/g/g-p-0001-demo/project', 'https://chatgpt.com/c/', 'https://example.com/c/abc']) expect(findProvider(u)).toBeNull();
+    for (const u of [PURL, 'https://chatgpt.com/project/p-1/c/abc', 'https://chatgpt.com/c/abc-123', 'https://chatgpt.com/g/g-abc-name/c/id', 'https://chatgpt.com/project/x/c/id/']) expect(findProvider(u)).toBe(chatgpt);
+    for (const u of ['https://chatgpt.com/', 'https://chatgpt.com/g/g-p-0001-demo/project', 'https://chatgpt.com/c/', 'https://example.com/c/abc', 'https://chatgpt.com/settings/c/x', 'https://chatgpt.com/gpts/c/x', 'https://chatgpt.com/share/c/x', 'https://chatgpt.com/foo/bar/c/x/y/z', 'https://chatgpt.com/a/b/c/c/x']) expect(findProvider(u)).toBeNull();
   });
   it('extracts turns without role attrs or .markdown', () => {
     const c = run();
     expect(c.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
-    expect(c.diagnostics.strategy).toBe('dataTurn');
+    expect(c.diagnostics.counts).toMatchObject({ dataTurn: 2, roleAttrs: 0, merged: 2 });
     expect(c.messages[0].content).toBe('Give me a launch plan.\nKeep it short.');
     const t = c.messages[1].content;
     expect(t).toContain('## Launch plan');
@@ -205,19 +205,21 @@ describe('chatgpt live-structure hardening (project conversation)', () => {
       expect(c.messages.map((m) => m.content).join('\n')).not.toContain(junk);
     }
   });
-  it('falls back to sr-only headings and turn articles', () => {
+  it('exercises turnArticles and srHeadings paths with per-strategy counts', () => {
     document.body.innerHTML = '<div><article><h5 class="sr-only">You said:</h5><div>Hi there</div></article><article><h6 class="sr-only">ChatGPT said:</h6><p>Hello!</p></article></div>';
-    const c = chatgpt.extract(document, { href: PURL });
-    expect(c.diagnostics.strategy).toBe('srHeadings');
+    let c = chatgpt.extract(document, { href: PURL });
+    expect(c.diagnostics.counts).toEqual({ roleAttrs: 0, dataTurn: 0, turnArticles: 0, srHeadings: 2, merged: 2 });
     expect(c.messages.map((m) => [m.role, m.content])).toEqual([['user', 'Hi there'], ['assistant', 'Hello!']]);
-    document.body.innerHTML = '<article data-testid="conversation-turn-1"><div data-message-author-role="user">A</div></article>';
-    expect(chatgpt.extract(document, { href: PURL }).diagnostics.strategy).toBe('roleAttrs');
+    document.body.innerHTML = '<article data-testid="conversation-turn-1"><h5 class="sr-only">You said:</h5><p>Q</p></article><article data-testid="conversation-turn-2"><h6 class="sr-only">ChatGPT said:</h6><p>A</p></article>';
+    c = chatgpt.extract(document, { href: PURL });
+    expect(c.diagnostics.counts).toMatchObject({ turnArticles: 2, srHeadings: 2, merged: 2 });
+    expect(c.messages.map((m) => m.content)).toEqual(['Q', 'A']);
   });
   it('reports counts without text when nothing is found', () => {
     document.body.innerHTML = '<main><p>secret words</p></main>';
     const c = chatgpt.extract(document, { href: PURL });
     expect(c.messages).toEqual([]);
-    expect(c.diagnostics.counts).toEqual({ roleAttrs: 0, dataTurn: 0, turnArticles: 0, srHeadings: 0 });
+    expect(c.diagnostics.counts).toEqual({ roleAttrs: 0, dataTurn: 0, turnArticles: 0, srHeadings: 0, merged: 0 });
     expect(JSON.stringify(c.diagnostics)).not.toContain('secret');
   });
 });
@@ -229,9 +231,56 @@ describe('dom probe', () => {
     let out = '';
     new Function('document', 'location', 'console', src)(doc, { pathname: '/g/g-p-0001-demo/c/6789-abc' }, { log: (t) => { out = t; } });
     expect(out).toContain('data-turn=assistant');
-    expect(out).toContain('path: /g/g-p-:id/c/:id');
+    expect(out).toContain('path: /g/:seg/c/:seg');
     for (const s of ['launch plan', 'Launch plan', 'Write docs', 'Ship build', 'Freeze scope', 'keep it short', 'Keep it short', 'You said', 'ChatGPT said', 'draft', 'Announce', 'Good response']) {
       expect(out).not.toContain(s);
+    }
+  });
+});
+
+describe('review repairs', () => {
+  const U = 'https://chatgpt.com/c/x';
+  const run = (html) => { document.body.innerHTML = html; return chatgpt.extract(document, { href: U }); };
+  it('merges strategies instead of first-wins (no partial transcripts)', () => {
+    const c = run('<article data-turn="user"><div data-message-author-role="user">Question</div></article><article data-turn="assistant"><p>Answer</p></article>');
+    expect(c.messages.map((m) => [m.role, m.content])).toEqual([['user', 'Question'], ['assistant', 'Answer']]);
+    expect(c.diagnostics.counts).toMatchObject({ roleAttrs: 1, dataTurn: 2, merged: 2 });
+  });
+  it('does not double-count nested role attributes', () => {
+    const c = run('<div data-message-author-role="assistant"><div data-message-author-role="assistant"><p>Answer</p></div></div>');
+    expect(c.messages).toHaveLength(1);
+  });
+  it('assistant body: only .markdown blocks when present', () => {
+    const c = run('<div data-message-author-role="assistant"><div>Thinking for 10 seconds</div><div class="markdown"><p>Actual answer</p></div><div class="markdown"><p>More</p></div><div>Sources</div></div>');
+    expect(c.messages[0].content).toBe('Actual answer\n\nMore');
+  });
+  it('keeps contenteditable code (CodeMirror)', () => {
+    const c = run('<div data-message-author-role="assistant"><pre><div class="cm-editor"><div class="cm-content" contenteditable="true">print(1)</div></div></pre></div>');
+    expect(c.messages[0].content).toBe('```\nprint(1)\n```');
+  });
+  it('keeps katex hidden/sr-only TeX and not-sr-only content; strips only said-headings', () => {
+    const c = run('<div data-message-author-role="assistant"><p>E: <span class="katex"><span class="sr-only" hidden><annotation encoding="application/x-tex">x^2</annotation></span><span>x2</span></span></p><p class="sm:not-sr-only not-sr-only">Visible</p><span class="sr-only">ChatGPT said:</span></div>');
+    expect(c.messages[0].content).toContain('$x^2$');
+    expect(c.messages[0].content).toContain('Visible');
+    expect(c.messages[0].content).not.toContain('said');
+  });
+  it('task-list checkboxes', () => {
+    const c = run('<div data-message-author-role="assistant"><ul><li><input type="checkbox" checked> done</li><li><input type="checkbox"> todo</li></ul></div>');
+    expect(c.messages[0].content).toBe('- [x] done\n- [ ] todo');
+  });
+});
+
+describe('dom probe privacy', () => {
+  it('prints no page-supplied strings', () => {
+    const uuid = '123e4567-e89b-12d3-a456-426614174000';
+    document.documentElement.innerHTML = `<body><main><div class="Acme-Corp-Roadmap-2026 jane.doe@acme.com language-acmeproject markdown flex"><article data-turn="user" data-foo-janedoe="x" aria-label="Acme budget" title="Secret" data-testid="file-chip-Budget_Acme.xlsx"><img alt="Jane Doe" src="https://acme.example/p.png"><a href="https://acme.example/private">x</a><acme-widget>t</acme-widget></article><article data-turn="assistant" data-testid="conversation-turn-2"><pre class="language-acmeproject">c</pre></article></div></main></body>`;
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'dom-probe.js'), 'utf8');
+    for (const path of [`/g/g-AbCdEf123-my-private-gpt/c/${uuid}`, `/g/g-p-abc-acme-secret/c/${uuid}`]) {
+      let out = '';
+      new Function('document', 'location', 'console', src)(document, { pathname: path }, { log: (t) => { out = t; } });
+      expect(out).toContain('path: /g/:seg/c/:seg');
+      expect(out).toContain('language-:x');
+      for (const bad of ['acme', 'jane', 'budget', 'private', 'secret', 'abcdef123', uuid, 'xlsx', 'widget']) expect(out.toLowerCase()).not.toContain(bad);
     }
   });
 });

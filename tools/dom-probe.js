@@ -1,24 +1,38 @@
 /*
  * DOM probe for ai-chat-exporter. Paste this whole file into the DevTools console on a
- * chatgpt.com conversation and press Enter. It prints a structural skeleton (tag names,
- * class tokens, role, safe data-* values, child counts) of the conversation area.
- * It never prints message text, and no attribute values other than the allowlist below.
- * Copy the printed output into a bug report.
+ * chatgpt.com conversation and press Enter. It prints a structural skeleton of the first two
+ * turns. PRIVACY: it only prints values from fixed allowlists (standard HTML tag names, a few
+ * known classes / data-testid / role values, data-turn / role in {user,assistant,system,tool}).
+ * Everything page-supplied (text, ids, URLs, other class names, other attribute names/values,
+ * custom element names) is replaced by a count or a placeholder. Review before sharing anyway.
  */
 (function probe(root, loc) {
-  const SAFE = new Set(['data-testid', 'data-turn', 'data-message-author-role']);
-  const mask = (p) => p.replace(/[0-9a-f]{8}-[0-9a-f-]{20,}/gi, ':id').replace(/\/(g-p-)[^/]+/g, '/$1:id').replace(/\/(c|project)\/[^/]+/g, '/$1/:id');
-  const cls = (e) => (typeof e.className === 'string' ? e.className : '').split(/\s+/).filter((t) => /^[\w:\/\[\]%.-]{1,40}$/.test(t)).slice(0, 8);
+  const TAGS = new Set('a article aside b blockquote body br button code details div em figure footer form h1 h2 h3 h4 h5 h6 header hr i img input label li main nav ol p path pre section select span strong summary sup sub svg table tbody td textarea th thead tr ul'.split(' '));
+  const CLASSES = new Set(['markdown', 'prose', 'sr-only', 'not-sr-only', 'whitespace-pre-wrap', 'katex', 'katex-display', 'cm-editor', 'cm-content', 'group', 'flex', 'hidden']);
+  const ROLES = new Set(['list', 'listitem', 'toolbar', 'button', 'progressbar', 'presentation', 'article', 'group', 'main', 'navigation', 'img', 'checkbox', 'heading', 'region', 'status']);
+  const TURN_VALUES = new Set(['user', 'assistant', 'system', 'tool']);
+  const TESTIDS = new Set(['composer', 'turn-action']);
+  const shape = (p) => '/' + p.split('/').filter(Boolean).map((s) => (['c', 'g', 'project'].includes(s) ? s : ':seg')).join('/');
   const describe = (e) => {
-    let s = e.tagName.toLowerCase();
-    const r = e.getAttribute('role'); if (r) s += `[role=${r.replace(/[^\w-]/g, '')}]`;
+    const tag = e.tagName.toLowerCase();
+    let s = TAGS.has(tag) ? tag : 'custom-element';
+    let otherData = 0; let otherAttrs = 0;
     for (const a of e.attributes) {
-      if (!a.name.startsWith('data-')) continue;
-      if (a.name === 'data-message-id') s += '[data-message-id=<id>]';
-      else if (SAFE.has(a.name)) s += `[${a.name}=${a.value.replace(/[^\w-]/g, '').slice(0, 40)}]`;
-      else s += `[${a.name}]`;
+      const n = a.name; const v = a.value;
+      if (n === 'class') continue;
+      else if (n === 'role' && ROLES.has(v)) s += `[role=${v}]`;
+      else if ((n === 'data-turn' || n === 'data-message-author-role') && TURN_VALUES.has(v)) s += `[${n}=${v}]`;
+      else if (n === 'data-testid') s += (/^conversation-turn(-\d{1,4})?$/.test(v) || TESTIDS.has(v)) ? `[data-testid=${v}]` : '[data-testid]';
+      else if (n.startsWith('data-')) otherData++;
+      else otherAttrs++;
     }
-    const c = cls(e); if (c.length) s += '.' + c.join('.');
+    if (otherData) s += `[+${otherData} data-*]`;
+    if (otherAttrs) s += `[+${otherAttrs} attrs]`;
+    const toks = (typeof e.className === 'string' ? e.className : '').split(/\s+/).filter(Boolean);
+    const known = [...new Set(toks.filter((t) => CLASSES.has(t)))];
+    const lang = toks.some((t) => t.startsWith('language-'));
+    const rest = toks.filter((t) => !CLASSES.has(t) && !t.startsWith('language-')).length;
+    s += known.map((t) => '.' + t).join('') + (lang ? '.language-:x' : '') + (rest ? `.+${rest}` : '');
     return `${s} (children:${e.children.length})`;
   };
   const walk = (e, depth, max, out) => {
@@ -26,7 +40,7 @@
     if (depth >= max) { if (e.children.length) out.push('  '.repeat(depth + 1) + '…'); return; }
     for (const k of [...e.children].slice(0, 12)) walk(k, depth + 1, max, out);
   };
-  const out = [`path: ${mask(loc.pathname)}`];
+  const out = [`path: ${shape(loc.pathname)}`];
   const q = (s) => root.querySelectorAll(s).length;
   out.push(`counts: roleAttrs=${q('[data-message-author-role]')} dataTurn=${q('[data-turn]')} turnArticles=${q('article[data-testid^="conversation-turn"]')} articles=${q('article')} main=${q('main')} h5/h6.sr-only=${q('h5.sr-only,h6.sr-only')}`);
   let turns = [...root.querySelectorAll('[data-turn], article[data-testid^="conversation-turn"], [data-message-author-role]')];

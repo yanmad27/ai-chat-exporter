@@ -8,6 +8,7 @@ const SELECTORS = {
   // User text container.
   userBody: ['.whitespace-pre-wrap', '[class*="whitespace-pre-wrap"]'],
 };
+const NOT_CONVERSATION = new Set(['settings', 'gpts', 'share', 'auth', 'admin']);
 const HOSTS = ['chatgpt.com', 'www.chatgpt.com', 'chat.openai.com'];
 
 /** Elements matching any of `sels` (first selector with hits), excluding ones nested in another hit. */
@@ -37,17 +38,20 @@ function userText(el) {
 
 const ROLES = new Set(['user', 'assistant']);
 const SAID = /^\s*(you|chatgpt|assistant)\s+said\s*:?\s*$/i;
-// Non-content chrome inside a turn: toolbars, composer/third-party widgets, hidden labels.
+const HEADINGS = 'h1,h2,h3,h4,h5,h6,.sr-only';
+const TURN_BOX = 'article, [data-testid^="conversation-turn"], [data-turn]';
+// Known chrome inside a turn. Deliberately NOT stripped: contenteditable (CodeMirror code, inline
+// edit text), [hidden] and sr-only inside .katex (TeX annotation), not-sr-only content.
 const NOISE = [
-  'button', '[role="button"]', 'svg', 'script', 'style', 'noscript', 'form', 'textarea', 'input', 'select',
-  '[role="toolbar"]', '[contenteditable="true"]', '[data-testid*="composer"]', '[data-testid*="turn-action"]',
-  '[data-testid*="copy"]', '[class*="sr-only"]', '[hidden]',
+  'button', '[role="toolbar"]', 'form', 'script', 'style', 'noscript',
+  '[data-testid*="composer"]', '[data-testid*="turn-action"]',
 ].join(',');
 
-/** Clone `el`, strip chrome, and turn ARIA lists (rich cards, checklists) into real lists. */
+/** Clone `el`, strip known chrome, and turn ARIA lists (rich cards, checklists) into real lists. */
 function cleanClone(el) {
   const c = el.cloneNode(true);
   c.querySelectorAll(NOISE).forEach((x) => x.remove());
+  c.querySelectorAll('.sr-only').forEach((x) => { if (SAID.test(x.textContent || '')) x.remove(); });
   const doc = c.ownerDocument;
   for (const [sel, tag] of [['[role="list"]', 'ul'], ['[role="listitem"]', 'li']]) {
     for (const n of [...c.querySelectorAll(sel)]) {
@@ -63,32 +67,53 @@ function cleanClone(el) {
 function messageContent(el, role) {
   const c = cleanClone(el);
   if (role === 'user') return userText(c); // verbatim: users type Markdown/code, so no escaping
-  return htmlToMarkdown(c);
+  const blocks = topLevel(c, SELECTORS.assistantBody);
+  return (blocks.length ? blocks : [c]).map(htmlToMarkdown).filter(Boolean).join('\n\n');
 }
 
-const topOnly = (list) => list.filter((h) => !list.some((o) => o !== h && o.contains(h)));
+/** Outermost turn container (article / conversation-turn / data-turn) around el, else el itself. */
+function containerOf(el) {
+  let best = el.matches(TURN_BOX) ? el : null;
+  for (let a = el.parentElement; a; a = a.parentElement) if (a.matches(TURN_BOX)) best = a;
+  return best || el;
+}
 
-function roleOf(el) {
-  const dt = (el.getAttribute('data-turn') || '').toLowerCase();
+/** Role from best evidence: data-turn > role attribute > sr-only/heading "You said"/"ChatGPT said". */
+function roleOf(box) {
+  const dt = (box.getAttribute('data-turn') || '').toLowerCase();
   if (dt) return dt;
-  const inner = el.getAttribute('data-message-author-role') || (el.querySelector('[data-message-author-role]') || el).getAttribute('data-message-author-role');
-  if (inner) return inner;
-  const h = [...el.querySelectorAll('h1,h2,h3,h4,h5,h6,[class*="sr-only"]')].find((x) => SAID.test(x.textContent || ''));
+  const attr = box.getAttribute('data-message-author-role')
+    || (box.querySelector('[data-message-author-role]') || box).getAttribute('data-message-author-role');
+  if (attr) return attr;
+  const h = [...box.querySelectorAll(HEADINGS)].find((x) => SAID.test(x.textContent || ''));
   if (h) return /^\s*you/i.test(h.textContent) ? 'user' : 'assistant';
   return null;
 }
 
-/** Ordered strategies; each returns candidate turn elements. First one yielding messages wins. */
+const saidHeadings = (d) => [...d.querySelectorAll(HEADINGS)].filter((h) => SAID.test(h.textContent || ''));
+
+/** Every strategy runs; hits are merged by turn container. [name, finder] */
 const STRATEGIES = [
   ['roleAttrs', (d) => [...d.querySelectorAll('[data-message-author-role]')]],
-  ['dataTurn', (d) => topOnly([...d.querySelectorAll('[data-turn="user"], [data-turn="assistant"]')])],
-  ['turnArticles', (d) => topOnly([...d.querySelectorAll('article[data-testid^="conversation-turn"], [data-testid^="conversation-turn"]')])],
-  ['srHeadings', (d) => {
-    const hs = [...d.querySelectorAll('h1,h2,h3,h4,h5,h6,[class*="sr-only"]')].filter((h) => SAID.test(h.textContent || ''));
-    const turns = hs.map((h) => h.closest('article, section') || h.parentElement).filter(Boolean);
-    return topOnly([...new Set(turns)]);
-  }],
+  ['dataTurn', (d) => [...d.querySelectorAll('[data-turn="user"], [data-turn="assistant"]')]],
+  ['turnArticles', (d) => [...d.querySelectorAll('article[data-testid^="conversation-turn"], [data-testid^="conversation-turn"]')]],
+  ['srHeadings', (d) => saidHeadings(d).map((h) => h.closest(TURN_BOX) || h.parentElement).filter(Boolean)],
 ];
+
+function findTurns(document) {
+  const counts = {};
+  let boxes = [];
+  for (const [name, find] of STRATEGIES) {
+    const hits = find(document);
+    counts[name] = hits.length;
+    boxes.push(...hits.map(containerOf));
+  }
+  boxes = [...new Set(boxes)];
+  boxes = boxes.filter((b) => !boxes.some((o) => o !== b && o.contains(b)));
+  boxes.sort((x, y) => (x.compareDocumentPosition(y) & 4 ? -1 : 1)); // 4 = y follows x
+  counts.merged = boxes.length;
+  return { boxes, counts };
+}
 
 function titleFrom(document) {
   const t = (document.title || '').replace(/\s*[-|]\s*ChatGPT\s*$/i, '').trim();
@@ -101,26 +126,23 @@ export const chatgpt = {
   displayName: 'ChatGPT',
   matches(url) {
     const u = new URL(url);
-    // Plain (/c/<id>), project-scoped (/g/g-p-<id>-<slug>/c/<id>, /project/.../c/<id>).
-    return u.protocol === 'https:' && HOSTS.includes(u.hostname) && /(?:^|\/)c\/[\w-]+(?:\/|$)/.test(u.pathname);
+    if (u.protocol !== 'https:' || !HOSTS.includes(u.hostname)) return false;
+    // /c/<id> with up to two prefix segments (/g/<gizmo-or-project>/c/<id>, /project/<x>/c/<id>).
+    // The exact live Project URL shape is unconfirmed.
+    const seg = u.pathname.replace(/\/$/, '').split('/').slice(1);
+    const n = seg.length;
+    if (n < 2 || n > 4 || seg[n - 2] !== 'c' || !/^[\w-]+$/.test(seg[n - 1])) return false;
+    return !(n > 2 && NOT_CONVERSATION.has(seg[0]));
   },
   // Only user/assistant messages are exported; system/tool roles are skipped.
   extract(document, location) {
-    let messages = [];
-    const counts = {}; // numbers only, never message text
-    let strategy = null;
-    for (const [name, find] of STRATEGIES) {
-      const els = find(document);
-      counts[name] = els.length;
-      if (strategy) continue;
-      const found = [];
-      for (const el of els) {
-        const role = roleOf(el);
-        if (!ROLES.has(role)) continue;
-        const content = messageContent(el, role);
-        if (content) found.push({ index: found.length, role, content });
-      }
-      if (found.length) { messages = found; strategy = name; }
+    const { boxes, counts } = findTurns(document);
+    const messages = [];
+    for (const box of boxes) {
+      const role = roleOf(box);
+      if (!ROLES.has(role)) continue;
+      const content = messageContent(box, role);
+      if (content) messages.push({ index: messages.length, role, content });
     }
     return {
       provider: 'chatgpt',
@@ -128,7 +150,7 @@ export const chatgpt = {
       url: location.href,
       exportedAt: new Date().toISOString(),
       messages,
-      diagnostics: { strategy, counts },
+      diagnostics: { counts },
     };
   },
 };
