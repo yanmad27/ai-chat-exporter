@@ -1,5 +1,5 @@
 import { runBulk as defaultRunBulk, defaultSleep, normalizeTime } from '../core/bulk-export.js';
-import { findProvider } from '../core/registry.js';
+import { findBulkProvider, findProvider } from '../core/registry.js';
 
 // Injected on demand by the popup (activeTab + scripting). One controller per document: a second
 // injection keeps the existing one (and any running bulk job). Messages and snapshots never carry
@@ -16,7 +16,7 @@ const safeCode = (e) => (e && typeof e.code === 'string' && /^[\w-]{1,40}$/.test
 
 export function createController(deps = {}) {
   const d = {
-    findProvider, fetch: (...a) => globalThis.fetch(...a), sleep: defaultSleep, now: Date.now,
+    findProvider, findBulkProvider, fetch: (...a) => globalThis.fetch(...a), sleep: defaultSleep, now: Date.now,
     send: (m) => globalThis.chrome.runtime.sendMessage(m), document: globalThis.document, location: globalThis.location,
     config: undefined, runBulk: defaultRunBulk, ...deps,
   };
@@ -31,10 +31,10 @@ export function createController(deps = {}) {
   let pendingLists = 0;
 
   function blank() {
-    return { jobId: null, state: 'idle', done: 0, total: 0, exported: 0, skipped: 0, failed: 0, failures: [], filename: null };
+    return { jobId: null, state: 'idle', done: 0, total: 0, exported: 0, skipped: 0, failed: 0, failures: [], filename: null, code: null };
   }
   const snapshot = () => ({
-    jobId: job.jobId, rev, state: job.state, done: job.done, total: job.total, exported: job.exported, skipped: job.skipped,
+    jobId: job.jobId, rev, state: job.state, code: job.state === 'error' ? job.code : null, done: job.done, total: job.total, exported: job.exported, skipped: job.skipped,
     failed: job.failed, failures: job.failures.map((f) => ({ id: f.id, code: f.code })), filename: job.filename, canRedownload: !!retained,
   });
   function notify() {
@@ -71,8 +71,8 @@ export function createController(deps = {}) {
   const session = (provider, signal) => provider.bulk.createSession(d.location, { fetch: d.fetch, signal });
 
   async function listPage(offset) {
-    const provider = d.findProvider(d.location.href);
-    if (!provider || !provider.bulk) return { ok: false, code: 'unsupported' };
+    const provider = d.findBulkProvider(d.location.href);
+    if (!provider) return { ok: false, code: 'unsupported' };
     if (!Number.isInteger(offset) || offset < 0) return { ok: false, code: 'bad-request' };
     if (busy()) return { ok: false, code: 'busy' };
     if (offset === 0) seen = new Set();
@@ -101,6 +101,7 @@ export function createController(deps = {}) {
     if (result.zip) {
       try { retain(result.zip.parts, result.zip.name); job.filename = result.zip.name; } catch { state = 'error'; }
     }
+    job.code = state === 'error' ? safeCode({ code: result.code || 'unexpected' }) : null;
     job.state = state;
     abort = null;
     notify();
@@ -129,8 +130,8 @@ export function createController(deps = {}) {
     startBulk({ items, format } = {}) {
       if (blocked()) return { ok: false, code: 'busy' };
       if (!Array.isArray(items) || (format !== 'markdown' && format !== 'json')) return { ok: false, code: 'bad-request' };
-      const provider = d.findProvider(d.location.href);
-      if (!provider || !provider.bulk) return { ok: false, code: 'unsupported' };
+      const provider = d.findBulkProvider(d.location.href);
+      if (!provider) return { ok: false, code: 'unsupported' };
       const ids = new Set();
       const clean = [];
       for (const i of items) {
@@ -148,13 +149,13 @@ export function createController(deps = {}) {
       const id = job.jobId;
       notify();
       let s;
-      try { s = session(provider, ctl.signal); } catch { job.state = 'error'; abort = null; notify(); return { ok: true, jobId: id }; }
+      try { s = session(provider, ctl.signal); } catch { job.code = 'unexpected'; job.state = 'error'; abort = null; notify(); return { ok: true, jobId: id }; }
       d.runBulk({
         session: s, items: clean, format, signal: ctl.signal, sleep: d.sleep, now: d.now, config: d.config,
         onUpdate: (c) => { if (job.jobId !== id) return; Object.assign(job, { done: c.done, exported: c.exported, skipped: c.skipped, failed: c.failed, failures: c.failures }); notify(); },
       }).then((r) => { if (job.jobId === id) finish(r); }, () => {
         if (job.jobId !== id) return;
-        job.state = 'error'; abort = null; notify();
+        job.code = 'unexpected'; job.state = 'error'; abort = null; notify();
       });
       return { ok: true, jobId: id };
     },

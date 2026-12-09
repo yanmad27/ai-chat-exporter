@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { chatgpt } from '../src/providers/chatgpt.js';
-import { findProvider } from '../src/core/registry.js';
+import { findBulkProvider, findProvider } from '../src/core/registry.js';
 import { htmlToMarkdown } from '../src/core/html-to-markdown.js';
 import { toMarkdown, toJSON, makeFilename, sanitizeContent } from '../src/core/formatters.js';
 
@@ -309,5 +309,22 @@ describe('final repairs', () => {
   it('excludes nested other-role (tool) output from a turn', () => {
     const c = run('<div data-message-author-role="assistant"><p>Answer</p><div data-message-author-role="tool">tool output</div></div>');
     expect(pairs(c)).toEqual([['assistant', 'Answer']]);
+  });
+});
+
+
+describe('findBulkProvider', () => {
+  it.each([
+    ['https://chatgpt.com/', true], ['https://chatgpt.com', true], ['https://chatgpt.com/c/abc-1', true],
+    ['https://chatgpt.com/g/x/c/abc-1', true], ['https://chatgpt.com/settings?x=1#y', true], ['https://chat.openai.com/', true],
+    ['https://www.chatgpt.com/', false], ['https://evil.com/c/abc', false], ['https://chatgpt.com.evil.com/', false],
+    ['http://chatgpt.com/', false], ['not a url', false],
+  ])('%s -> %s', (url, ok) => {
+    expect(findBulkProvider(url)?.id ?? null).toBe(ok ? 'chatgpt' : null);
+  });
+  it('skips providers without bulk and does not change findProvider', () => {
+    expect(findBulkProvider('https://chatgpt.com/', [{ id: 'x', matches: () => true }])).toBeNull();
+    expect(findProvider('https://chatgpt.com/')).toBeNull();
+    expect(findProvider('https://chatgpt.com/c/abc-1')?.id).toBe('chatgpt');
   });
 });

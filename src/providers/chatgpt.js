@@ -1,5 +1,5 @@
 import { htmlToMarkdown } from '../core/html-to-markdown.js';
-import { BackendError, createBackendSession, loadFromBackend } from './chatgpt-backend.js';
+import { BackendError, ORIGINS, createBackendSession, loadFromBackend } from './chatgpt-backend.js';
 
 // All ChatGPT-specific selectors live here so they are easy to update.
 const SELECTORS = {
@@ -179,6 +179,10 @@ export const chatgpt = {
   },
   /** Multi-select export: same-origin backend only, never the DOM. */
   bulk: {
+    /** Exact allowlisted origin, any path. */
+    matchesOrigin(url) {
+      try { return ORIGINS.has(new URL(url).origin); } catch { return false; }
+    },
     createSession: (location, opts) => createBackendSession(location, opts),
   },
   /**

@@ -70,7 +70,7 @@ describe('listConversations', () => {
     const bad = make(listFetch({ 0: { nope: 1 } }));
     expect(await bad.listConversations({ offset: 0 })).toEqual({ ok: false, code: 'list-bad-payload' });
     expect(await bad.listConversations({ offset: -2 })).toEqual({ ok: false, code: 'bad-request' });
-    const unsupported = make(vi.fn(), { findProvider: () => null });
+    const unsupported = make(vi.fn(), { findBulkProvider: () => null });
     expect(await unsupported.listConversations()).toEqual({ ok: false, code: 'unsupported' });
   });
 });
@@ -109,7 +109,7 @@ describe('bulk job', () => {
     expect(c.startBulk({ items: [{ id: '../x' }], format: 'markdown' })).toEqual({ ok: false, code: 'empty' });
     expect(c.startBulk({ items: Array.from({ length: 501 }, (_, i) => ({ id: `i${i}` })), format: 'json' })).toEqual({ ok: false, code: 'too-many' });
     expect(c.startBulk({ items: ITEMS, format: 'pdf' })).toEqual({ ok: false, code: 'bad-request' });
-    expect(make(vi.fn(), { findProvider: () => null }).startBulk({ items: ITEMS, format: 'json' })).toEqual({ ok: false, code: 'unsupported' });
+    expect(make(vi.fn(), { findBulkProvider: () => null }).startBulk({ items: ITEMS, format: 'json' })).toEqual({ ok: false, code: 'unsupported' });
     const c2 = make(f);
     expect(c2.startBulk({ items: ITEMS, format: 'markdown' }).ok).toBe(true);
     expect(c2.startBulk({ items: ITEMS, format: 'markdown' })).toEqual({ ok: false, code: 'busy' });
@@ -212,6 +212,52 @@ describe('download retention lifecycle', () => {
     c2.startBulk({ items: ITEMS, format: 'markdown' });
     await settled(c2);
     expect(c2.bulkStatus().state).toBe('completed');
+  });
+});
+
+describe('origin-level bulk provider in the controller', () => {
+  it('list and start work on the ChatGPT home page; run() still needs a conversation URL', async () => {
+    const c = make(listFetch({ 0: { items: [row(1)] } }), { location: { href: 'https://chatgpt.com/' } });
+    expect(await c.listConversations({ offset: 0 })).toMatchObject({ ok: true, items: [{ id: 'id-1' }] });
+    expect(c.startBulk({ items: ITEMS, format: 'markdown' }).ok).toBe(true);
+    await settled(c);
+    expect(c.bulkStatus()).toMatchObject({ state: 'completed', exported: 2, code: null });
+    expect(await c.run()).toMatchObject({ ok: false, error: expect.stringContaining('not a supported') });
+  });
+  it('off-list origins are unsupported', async () => {
+    const c = make(vi.fn(), { location: { href: 'https://www.chatgpt.com/' } });
+    expect(await c.listConversations()).toEqual({ ok: false, code: 'unsupported' });
+    expect(c.startBulk({ items: ITEMS, format: 'json' })).toEqual({ ok: false, code: 'unsupported' });
+  });
+});
+
+describe('snapshot.code', () => {
+  it('is the sanitised fatal code on error and null otherwise', async () => {
+    const authFail = vi.fn(async (url) => (new URL(url).pathname === '/api/auth/session' ? json({}) : json(payload('x'))));
+    const c = make(authFail);
+    expect(c.bulkStatus().code).toBeNull();
+    c.startBulk({ items: ITEMS, format: 'markdown' });
+    expect(c.bulkStatus().code).toBeNull();
+    await settled(c);
+    expect(c.bulkStatus()).toMatchObject({ state: 'error', code: 'auth' });
+    expect(sent.at(-1).snapshot.code).toBe('auth');
+    expect(c.dismiss().ok).toBe(true);
+    expect(c.bulkStatus().code).toBeNull();
+    const r = make(listFetch({}), { runBulk: () => Promise.reject(new Error('boom')) });
+    r.startBulk({ items: ITEMS, format: 'markdown' });
+    await settled(r);
+    expect(r.bulkStatus()).toMatchObject({ state: 'error', code: 'unexpected' });
+    const weird = make(listFetch({}), { runBulk: async () => ({ state: 'error', code: 'Bad Code!', zip: null, counts: { done: 0, exported: 0, skipped: 0, failed: 0, failures: [] } }) });
+    weird.startBulk({ items: ITEMS, format: 'markdown' });
+    await settled(weird);
+    expect(weird.bulkStatus().code).toBe('unexpected');
+  });
+  it('is null for completed and cancelled', async () => {
+    const c = make(listFetch({}));
+    c.startBulk({ items: ITEMS, format: 'markdown' });
+    c.cancelBulk();
+    await settled(c);
+    expect(c.bulkStatus()).toMatchObject({ state: 'cancelled', code: null });
   });
 });
 

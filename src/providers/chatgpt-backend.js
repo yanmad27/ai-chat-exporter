@@ -7,7 +7,7 @@
 
 import { normalizeTime } from '../core/bulk-export.js';
 
-const ORIGINS = new Set(['https://chatgpt.com', 'https://chat.openai.com']);
+export const ORIGINS = new Set(['https://chatgpt.com', 'https://chat.openai.com']);
 
 export class BackendError extends Error {
   constructor(code) { super(code); this.name = 'BackendError'; this.code = code; }
