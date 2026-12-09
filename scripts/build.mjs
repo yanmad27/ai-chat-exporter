@@ -28,6 +28,7 @@ export async function build(outDir = join(root, 'dist')) {
   });
   cpSync(join(root, 'src/manifest.json'), join(outDir, 'manifest.json'));
   cpSync(join(root, 'src/popup/popup.html'), join(outDir, 'popup.html'));
+  cpSync(join(root, 'assets/icons'), join(outDir, 'icons'), { recursive: true });
   const missing = manifestMissingFiles(outDir);
   if (missing.length) throw new Error(`manifest references missing files: ${missing.join(', ')}`);
   return outDir;

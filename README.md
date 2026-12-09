@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.svg" width="96" alt="AI Chat Exporter logo"></p>
+
 # AI Chat Exporter
 
 Chrome/Chromium Manifest V3 extension that exports the open ChatGPT conversation
@@ -152,3 +154,13 @@ prefix segments (`/g/<gizmo-or-project>/c/<id>`, `/project/<x>/c/<id>`) and reje
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Icon
+
+The source art is `assets/icon.svg` (plus a simplified `assets/icon-16.svg` for the 16px
+size). The committed PNGs in `assets/icons/` are generated once; to regenerate them
+(optional, macOS only, system Swift toolchain, no dependencies):
+
+```sh
+swift scripts/make-icons.swift
+```

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="16" height="16">
+  <title>AI Chat Exporter (16px)</title>
+  <!-- Simplified for 16px: bigger bubble, heavier arrow, pixel-friendly edges. -->
+  <rect width="128" height="128" rx="24" fill="#4338CA"/>
+  <path fill="#FFFFFF" d="M32 12h64a20 20 0 0 1 20 20v48a20 20 0 0 1-20 20H72l-24 22V100H32a20 20 0 0 1-20-20V32a20 20 0 0 1 20-20z"/>
+  <path fill="#4338CA" d="M52 28h24v26h16L64 86 36 54h16z"/>
+</svg>
