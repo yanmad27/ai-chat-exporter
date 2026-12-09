@@ -181,7 +181,7 @@ export const chatgpt = {
   bulk: {
     /** Exact allowlisted origin, any path. */
     matchesOrigin(url) {
-      try { return ORIGINS.has(new URL(url).origin); } catch { return false; }
+      try { const u = new URL(url); return u.protocol === 'https:' && ORIGINS.has(u.origin); } catch { return false; }
     },
     createSession: (location, opts) => createBackendSession(location, opts),
   },

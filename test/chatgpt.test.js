@@ -319,6 +319,9 @@ describe('findBulkProvider', () => {
     ['https://chatgpt.com/g/x/c/abc-1', true], ['https://chatgpt.com/settings?x=1#y', true], ['https://chat.openai.com/', true],
     ['https://www.chatgpt.com/', false], ['https://evil.com/c/abc', false], ['https://chatgpt.com.evil.com/', false],
     ['http://chatgpt.com/', false], ['not a url', false],
+    ['https://chatgpt.com:8443/', false], ['https://chatgpt.com:443/', true], ['https://x@chatgpt.com/', true],
+    ['https://chatgpt.com@evil.com/', false], ['https://chatgpt.com./', false],
+    ['about:blank', false], ['data:text/html,x', false], ['blob:https://chatgpt.com/uuid', false],
   ])('%s -> %s', (url, ok) => {
     expect(findBulkProvider(url)?.id ?? null).toBe(ok ? 'chatgpt' : null);
   });
