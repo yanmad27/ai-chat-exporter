@@ -52,7 +52,7 @@ it('successFrom reports counts and notes', () => {
 });
 
 it('no provider name is hard-coded in popup html/js/css', () => {
-  for (const f of ['popup.html', 'popup.js', 'view.js', 'popup.css']) expect(read(f)).not.toMatch(/chatgpt|openai/i);
+  for (const f of ['popup.html', 'popup.js', 'view.js', 'select-view.js', 'popup.css']) expect(read(f)).not.toMatch(/chatgpt|openai/i);
 });
 
 // --- DOM behaviour (jsdom) ---
@@ -67,6 +67,7 @@ async function mount(tab, execResult) {
       executeScript: vi.fn(async (o) => {
         calls.push(o);
         if (o.files) return [];
+        if (String(o.func).includes('bulkStatus')) return [{ result: { state: 'idle', jobId: null } }];
         return execResult === 'pending' ? new Promise((r) => { release = () => r([{ result: null }]); }) : [{ result: execResult }];
       }),
     },
@@ -84,9 +85,9 @@ const conv = { title: 't', url: OK, exportedAt: 'x', provider: 'p', messages: [{
 
 beforeEach(() => { document.body.innerHTML = ''; });
 
-it('opening the popup injects nothing; supported tab enables buttons and shows context', async () => {
+it('opening the popup runs no export and makes no request; it only reattaches to the engine status', async () => {
   const { calls } = await mount({ id: 1, url: OK, title: 'Trip' });
-  expect(calls).toEqual([]);
+  expect(calls.every((c) => c.files || /version|bulkStatus/.test(String(c.func)))).toBe(true);
   expect($('md').disabled).toBe(false);
   expect($('ctx-ready').hidden).toBe(false);
   expect($('provider').textContent).toBe(providers[0].displayName);
@@ -106,7 +107,7 @@ it('buttons are disabled and aria-busy while exporting, restored afterwards', as
   await vi.waitFor(() => expect($('actions').getAttribute('aria-busy')).toBe('true'));
   expect($('md').disabled && $('json').disabled).toBe(true);
   expect($('status').querySelector('.progress').hidden).toBe(false);
-  await vi.waitFor(() => expect(globalThis.chrome.scripting.executeScript).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(globalThis.chrome.scripting.executeScript.mock.calls.some(([o]) => String(o.func).includes('.run()'))).toBe(true));
   m.release();
   await vi.waitFor(() => expect($('actions').getAttribute('aria-busy')).toBe('false'));
   expect($('md').disabled).toBe(false);

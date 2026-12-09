@@ -3,12 +3,13 @@
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="popup.css">
 </head><body>
-<main id="app">
+<main id="app" data-view="main">
   <header class="head">
     <img src="icons/icon-48.png" width="32" height="32" alt="">
     <h1>AI Chat Exporter</h1>
   </header>
 
+<div id="view-main">
   <section class="context" aria-label="Current page">
     <div id="ctx-ready" hidden>
       <p class="eyebrow" id="provider"></p>
@@ -34,6 +35,74 @@
       <details id="details" hidden><summary>Details</summary><pre id="code"></pre></details>
     </div>
   </div>
+
+  <div class="more" id="bulk-entry" hidden>
+    <button type="button" id="open-select" class="link">Select conversations…</button>
+  </div>
+</div>
+
+<section id="view-select" class="view" aria-labelledby="select-h" hidden>
+  <div class="bar">
+    <button type="button" id="sel-back" class="btn ghost">← Back</button>
+    <h2 id="select-h">Select conversations</h2>
+  </div>
+  <div class="field">
+    <label for="sel-search" class="sr">Filter loaded conversations by title</label>
+    <input id="sel-search" type="search" placeholder="Filter by title" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="all-row">
+    <label class="check"><input type="checkbox" id="sel-all"><span>Select all loaded</span></label>
+    <span id="sel-count" class="muted">0 selected</span>
+  </div>
+  <div id="sel-error" class="notice err" hidden>
+    <p id="sel-error-msg" class="msg"></p>
+    <details><summary>Details</summary><pre id="sel-error-code"></pre></details>
+    <button type="button" id="sel-retry" class="btn secondary small">Retry</button>
+  </div>
+  <ul id="sel-list" class="list" aria-label="Conversations"></ul>
+  <p id="sel-empty" class="muted pad" hidden></p>
+  <button type="button" id="sel-more" class="btn secondary small" hidden>Load more</button>
+  <fieldset class="seg" id="sel-format">
+    <legend class="sr">Export format</legend>
+    <label><input type="radio" name="fmt" value="markdown" checked><span>Markdown</span></label>
+    <label><input type="radio" name="fmt" value="json"><span>JSON</span></label>
+  </fieldset>
+  <p id="sel-start-error" class="note err-text" hidden></p>
+  <button type="button" id="sel-export" class="btn primary" disabled>Export 0 as .zip</button>
+</section>
+
+<section id="view-progress" class="view" aria-labelledby="prog-h" hidden>
+  <h2 id="prog-h" tabindex="-1">Exporting conversations</h2>
+  <p class="count" id="prog-text">0 / 0</p>
+  <progress id="prog-bar" max="1" value="0" aria-labelledby="prog-h"></progress>
+  <p class="muted" id="prog-note">Keep this page open until it finishes.</p>
+  <button type="button" id="prog-cancel" class="btn secondary">Cancel</button>
+  <div id="prog-live" class="sr" role="status" aria-live="polite"></div>
+</section>
+
+<section id="view-summary" class="view" aria-labelledby="sum-h" hidden>
+  <h2 id="sum-h">Export finished</h2>
+  <div id="sum-box" class="notice" data-kind="completed">
+    <p class="msg" id="sum-outcome"></p>
+    <dl class="counts">
+      <div><dt>Exported</dt><dd id="sum-exported">0</dd></div>
+      <div><dt>Skipped</dt><dd id="sum-skipped">0</dd></div>
+      <div><dt>Failed</dt><dd id="sum-failed">0</dd></div>
+    </dl>
+    <p class="note" id="sum-file" hidden></p>
+  </div>
+  <details id="sum-details" hidden><summary>Details</summary><pre id="sum-code"></pre></details>
+  <p id="sum-redl-error" class="note err-text" role="alert" hidden></p>
+  <div class="actions">
+    <button type="button" id="sum-redl" class="btn secondary" hidden>Download again</button>
+    <button type="button" id="sum-done" class="btn primary">Done</button>
+  </div>
+</section>
+
+<section id="view-reload" class="view" hidden>
+  <p class="msg" id="reload-msg" role="alert">Reload this page to use the new version</p>
+  <button type="button" id="reload-back" class="btn secondary">Back</button>
+</section>
 </main>
 <script src="popup.js"></script>
 </body></html>
