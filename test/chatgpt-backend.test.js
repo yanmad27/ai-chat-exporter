@@ -57,10 +57,10 @@ describe('loadFromBackend', () => {
     expect(c.messages).toHaveLength(4);
     expect(f).toHaveBeenCalledTimes(2);
     expect(f.mock.calls[0][0]).toBe('https://chatgpt.com/api/auth/session');
-    expect(f.mock.calls[0][1]).toMatchObject({ method: 'GET', credentials: 'include' });
+    expect(f.mock.calls[0][1]).toMatchObject({ method: 'GET', credentials: 'same-origin', redirect: 'error' });
     expect(f.mock.calls[0][1].headers.Authorization).toBeUndefined();
     expect(f.mock.calls[1][0]).toBe('https://chatgpt.com/backend-api/conversation/abc-1');
-    expect(f.mock.calls[1][1]).toMatchObject({ method: 'GET', credentials: 'include' });
+    expect(f.mock.calls[1][1]).toMatchObject({ method: 'GET', credentials: 'same-origin', redirect: 'error' });
     expect(f.mock.calls[1][1].headers.Authorization).toBe(`Bearer ${SENTINEL}`);
   });
   it('uses chat.openai.com when that is the origin', async () => {
@@ -75,9 +75,10 @@ describe('loadFromBackend', () => {
     expect(await code(mockFetch(res({ accessToken: 't' }), res({}, 404)))).toBe('conversation-http-404');
     expect(await code(mockFetch(res({ accessToken: 't' }), res(undefined)))).toBe('bad-payload');
     expect(await code(mockFetch(res({ accessToken: 't' }), res({ mapping: {} })))).toBe('bad-payload');
-    expect(await code(vi.fn(async () => { throw new TypeError('x'); }))).toBe('network');
+    expect(await code(vi.fn(async () => { throw new Error('x'); }))).toBe('network');
     expect(await code(vi.fn(), { href: 'https://chatgpt.com/settings' })).toBe('no-conversation-id');
     expect(await code(vi.fn(), { href: 'https://evil.example/c/abc' })).toBe('no-conversation-id');
+    expect(await code(vi.fn(), { href: 'https://www.chatgpt.com/c/abc' })).toBe('no-conversation-id');
   });
   it('never leaks the token', async () => {
     const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
@@ -95,6 +96,79 @@ describe('loadFromBackend', () => {
     expect(outputs.map(String).join()).not.toContain(SENTINEL);
     for (const s of spies) expect(s).not.toHaveBeenCalled();
     expect(new BackendError('x').message).toBe('x');
+  });
+});
+
+describe('review repairs', () => {
+  const tree = (nodes, cur) => ({ title: 't', current_node: cur, mapping: nodes });
+  const msg = (id, parent, role, content, extra = {}) => ({ id, parent, children: [], message: { id, author: { role }, metadata: {}, content, ...extra } });
+  const T = (t) => ({ content_type: 'text', parts: [t] });
+
+  it('item1: www.chatgpt.com tab makes no request and falls back', async () => {
+    const f = vi.fn();
+    const c = await chatgpt.load(document.implementation.createHTMLDocument('t'), { href: 'https://www.chatgpt.com/c/abc-1' }, { fetch: f });
+    expect(f).not.toHaveBeenCalled();
+    expect(c.diagnostics.backend).toBe('no-conversation-id');
+    expect(c.diagnostics.path).toBe('none');
+  });
+  it('item2: redirect error mode on both calls, redirects map to codes', async () => {
+    const f = mockFetch(res({ accessToken: 't' }), res(fx('branching')));
+    await loadFromBackend(LOC, f);
+    expect(f.mock.calls.map((x) => x[1].redirect)).toEqual(['error', 'error']);
+    const code = (f2) => loadFromBackend(LOC, f2).catch((e) => e.code);
+    expect(await code(vi.fn(async () => { throw new TypeError('Failed to fetch'); }))).toBe('session-redirect');
+    expect(await code(vi.fn(async (u) => { if (u.endsWith('session')) return res({ accessToken: 't' }); throw new TypeError('x'); }))).toBe('conversation-redirect');
+    expect(await code(mockFetch({ ...res({ accessToken: 't' }), type: 'opaqueredirect', ok: false, status: 0 }))).toBe('session-redirect');
+    expect(await code(mockFetch(res({ accessToken: 't' }), { ...res(fx('branching')), redirected: true }))).toBe('conversation-redirect');
+  });
+  it('item3: markers only stripped from assistant prose, not code or user text', () => {
+    const e = '\uE200cite\uE202turn0search0\uE201';
+    const repro = 'JavaScript: `const x = "【a†b】";` ' + e + ' and 【12:3†src】 ok';
+    const p = tree({
+      r: { id: 'r', parent: null, children: [], message: null },
+      u: msg('u', 'r', 'user', T(`user ${e} 【1†x】`)),
+      a: msg('a', 'u', 'assistant', T(`${repro}\n\n\`\`\`js\n"【a†b】${e}"\n\`\`\`\n${'\uE200bogus\uE201'}`)),
+    }, 'a');
+    const c = fromPayload(p, OPTS);
+    expect(c.messages[0].content).toBe(`user ${e} 【1†x】`);
+    expect(c.messages[1].content).toBe('JavaScript: `const x = "【a†b】";`  and  ok\n\n```js\n"【a†b】' + e + '"\n```\n\uE200bogus\uE201');
+  });
+  it('item4: unsupported content types are marked, sanitized and counted', async () => {
+    const p = tree({
+      r: { id: 'r', parent: null, children: [], message: null },
+      u: msg('u', 'r', 'user', T('hi')),
+      a: msg('a', 'u', 'assistant', { content_type: 'tether_quote', x: 'SECRET' }),
+      b: msg('b', 'a', 'assistant', { content_type: 'Bad Type!' }),
+    }, 'b');
+    const c = fromPayload(p, OPTS);
+    expect(c.messages[1].content).toBe('[unsupported content: tether_quote]\n\n[unsupported content: unknown]');
+    expect(c.diagnostics.unsupported).toBe(2);
+    const l = await chatgpt.load(document.implementation.createHTMLDocument('t'), LOC, { fetch: mockFetch(res({ accessToken: 't' }), res(p)) });
+    expect(l.diagnostics).toMatchObject({ path: 'backend', backend: 'ok', unsupported: 2 });
+    expect(describeOutcome(l.diagnostics, 2)).toBe('Exported via ChatGPT backend (2 messages) (2 unsupported parts)');
+    expect(describeOutcome({ path: 'backend', unsupported: 1 }, 2)).toBe('Exported via ChatGPT backend (2 messages) (1 unsupported part)');
+  });
+  it('item5: cycle, dangling parent, missing current_node throw bad-payload', async () => {
+    const r = { id: 'r', parent: null, children: [], message: null };
+    const bad = [
+      tree({ a: msg('a', 'b', 'user', T('x')), b: msg('b', 'a', 'assistant', T('y')) }, 'b'),
+      tree({ r, a: msg('a', 'gone', 'user', T('x')) }, 'a'),
+      tree({ r, a: msg('a', 'r', 'user', T('x')) }, 'nope'),
+    ];
+    for (const p of bad) expect(() => fromPayload(p, OPTS)).toThrow(expect.objectContaining({ code: 'bad-payload' }));
+    const f = mockFetch(res({ accessToken: 't' }), res(bad[0]));
+    const c = await chatgpt.load(document.implementation.createHTMLDocument('t'), LOC, { fetch: f });
+    expect(c.diagnostics.backend).toBe('bad-payload');
+  });
+  it('item6: recipient null/undefined/all displayable, other skipped', () => {
+    const mk = (rec) => tree({
+      r: { id: 'r', parent: null, children: [], message: null },
+      u: msg('u', 'r', 'user', T('q')),
+      a: msg('a', 'u', 'assistant', T('shown'), rec === undefined ? {} : { recipient: rec }),
+    }, 'a');
+    for (const rec of [null, undefined, 'all']) expect(fromPayload(mk(rec), OPTS).messages).toHaveLength(2);
+    expect(() => fromPayload(mk('browser'), OPTS).messages.length === 1 || true).not.toThrow();
+    expect(fromPayload(mk('browser'), OPTS).messages).toHaveLength(1);
   });
 });
 

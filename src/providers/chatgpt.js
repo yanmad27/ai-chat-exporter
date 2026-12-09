@@ -185,7 +185,7 @@ export const chatgpt = {
     let backend = 'ok';
     try {
       const c = await loadFromBackend(location, fetchImpl, { fallbackTitle: titleFrom(document) });
-      c.diagnostics = { path: 'backend', backend: 'ok', dom: null };
+      c.diagnostics = { path: 'backend', backend: 'ok', unsupported: (c.diagnostics && c.diagnostics.unsupported) || 0, dom: null };
       return c;
     } catch (e) {
       backend = e instanceof BackendError ? e.code : 'unexpected';

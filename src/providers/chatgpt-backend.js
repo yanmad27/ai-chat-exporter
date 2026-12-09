@@ -5,7 +5,7 @@
 // loadFromBackend. It is used for one request and dropped. It is never returned, logged,
 // stored, or placed in errors/diagnostics. Errors carry a code only, never any text.
 
-const ORIGINS = new Set(['https://chatgpt.com', 'https://www.chatgpt.com', 'https://chat.openai.com']);
+const ORIGINS = new Set(['https://chatgpt.com', 'https://chat.openai.com']);
 
 export class BackendError extends Error {
   constructor(code) { super(code); this.name = 'BackendError'; this.code = code; }
@@ -29,7 +29,13 @@ export async function loadFromBackend(location, fetchImpl = globalThis.fetch, op
   if (!id) throw new BackendError('no-conversation-id');
   const get = async (path, headers, httpCode) => {
     let res;
-    try { res = await fetchImpl(`${u.origin}${path}`, { method: 'GET', credentials: 'include', headers }); } catch { throw new BackendError('network'); }
+    try {
+      res = await fetchImpl(`${u.origin}${path}`, { method: 'GET', credentials: 'same-origin', redirect: 'error', headers });
+    } catch (e) {
+      // With redirect:'error' a redirect surfaces as a TypeError (indistinguishable from a network failure).
+      throw new BackendError(e instanceof TypeError ? `${httpCode}-redirect` : 'network');
+    }
+    if (res.type === 'opaqueredirect' || res.redirected) throw new BackendError(`${httpCode}-redirect`);
     if (!res.ok) throw new BackendError(`${httpCode}-http-${res.status}`);
     return res;
   };
@@ -51,12 +57,21 @@ export async function loadFromBackend(location, fetchImpl = globalThis.fetch, op
   return fromPayload(payload, { url: location.href, exportedAt: new Date().toISOString(), fallbackTitle: opts.fallbackTitle });
 }
 
-// Citation/entity markers: ChatGPT wraps them in private-use characters, U+E200 ... U+E201
-// (content between is dropped), with U+E202/U+E203 as separators; plus 【n†source】 markers.
-const WRAPPED = /[\s\S]*?/g;
-const STRAY = /[-]/g;
-const SOURCE = /【[^【】]*†[^【】]*】/g;
-export const stripMarkers = (s) => s.replace(WRAPPED, '').replace(SOURCE, '').replace(STRAY, '');
+// Citation markers, removed from assistant prose only (never user text, fenced code or inline code):
+// well-formed entity markers U+E200 <kind> (U+E202 <field>)* U+E201, kind one of cite, filecite,
+// entity, image_group, navlist; and 【n[:m]†label】 source markers. Anything else is left as is.
+const ENTITY = /\uE200(?:cite|filecite|entity|image_group|navlist)(?:\uE202[^\uE200-\uE203]*)*\uE201/g;
+const SOURCE = /【\d+(?::\d+)?†[^】]{0,80}】/g;
+const CODE = /(`{3,})[\s\S]*?(?:\1`*|$)|`[^`\n]+`/g;
+export function stripMarkers(s) {
+  let out = '';
+  let last = 0;
+  for (const m of s.matchAll(CODE)) {
+    out += s.slice(last, m.index).replace(ENTITY, '').replace(SOURCE, '') + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + s.slice(last).replace(ENTITY, '').replace(SOURCE, '');
+}
 
 const fence = (text, lang) => {
   const longest = Math.max(2, ...(text.match(/`+/g) || []).map((r) => r.length));
@@ -64,6 +79,7 @@ const fence = (text, lang) => {
   return `${f}${lang}\n${text.replace(/\n$/, '')}\n${f}`;
 };
 
+const SUPPORTED = new Set(['text', 'multimodal_text', 'code']);
 const SKIP_TYPES = new Set(['thoughts', 'reasoning_recap', 'model_editable_context', 'execution_output']);
 
 function placeholder(part) {
@@ -75,14 +91,20 @@ function placeholder(part) {
 }
 
 /** Displayable Markdown for one message's content, or '' when nothing displayable. */
-function contentText(content) {
+function contentText(content, role, stats) {
   if (!content || typeof content !== 'object' || SKIP_TYPES.has(content.content_type)) return '';
+  if (!SUPPORTED.has(content.content_type)) {
+    const t = typeof content.content_type === 'string' && /^[a-z_]{1,40}$/.test(content.content_type) ? content.content_type : 'unknown';
+    stats.unsupported += 1;
+    return `[unsupported content: ${t}]`;
+  }
   if (content.content_type === 'text' || content.content_type === 'multimodal_text') {
     if (!Array.isArray(content.parts)) return '';
-    return stripMarkers(content.parts.map((p) => {
+    const text = content.parts.map((p) => {
       if (typeof p === 'string') return p;
       return p && typeof p === 'object' && content.content_type === 'multimodal_text' ? placeholder(p) : '';
-    }).filter(Boolean).join('\n\n')).trim();
+    }).filter(Boolean).join('\n\n');
+    return (role === 'assistant' ? stripMarkers(text) : text).trim();
   }
   if (content.content_type === 'code' && typeof content.text === 'string' && content.text.trim()) {
     const lang = content.language && content.language !== 'unknown' ? String(content.language) : '';
@@ -99,20 +121,22 @@ export function fromPayload(payload, { url, exportedAt, fallbackTitle } = {}) {
   }
   const branch = [];
   const seen = new Set();
-  for (let id = payload.current_node; id && mapping[id] && !seen.has(id); id = mapping[id].parent) {
+  for (let id = payload.current_node; id !== null && id !== undefined; id = mapping[id].parent) {
+    // A dangling parent id or a cycle means the tree is malformed.
+    if (!mapping[id] || typeof mapping[id] !== 'object' || seen.has(id)) throw new BackendError('bad-payload');
     seen.add(id);
     branch.push(mapping[id]);
   }
   branch.reverse();
   const messages = [];
-  let lastWasAssistant = false;
+  const stats = { unsupported: 0 };
   for (const node of branch) {
     const m = node && node.message;
     const role = m && m.author && m.author.role;
     if (role !== 'user' && role !== 'assistant') continue;
     if (m.metadata && m.metadata.is_visually_hidden_from_conversation) continue;
-    if (role === 'assistant' && m.recipient !== undefined && m.recipient !== 'all') continue;
-    const text = contentText(m.content);
+    if (role === 'assistant' && typeof m.recipient === 'string' && m.recipient !== 'all') continue;
+    const text = contentText(m.content, role, stats);
     if (!text) continue;
     const prev = messages[messages.length - 1];
     if (role === 'assistant' && prev && prev.role === 'assistant') prev.content += `\n\n${text}`;
@@ -125,6 +149,7 @@ export function fromPayload(payload, { url, exportedAt, fallbackTitle } = {}) {
     url,
     exportedAt,
     messages,
+    diagnostics: { unsupported: stats.unsupported },
   };
 }
 
@@ -133,7 +158,10 @@ const fmtCounts = (c) => Object.entries(c || {}).map(([k, v]) => `${k}: ${v}`).j
 /** Popup status line from diagnostics; counts and codes only, never text. */
 export function describeOutcome(diagnostics, messageCount) {
   const d = diagnostics || {};
-  if (d.path === 'backend') return `Exported via ChatGPT backend (${messageCount} messages)`;
+  if (d.path === 'backend') {
+    const n = d.unsupported || 0;
+    return `Exported via ChatGPT backend (${messageCount} messages)${n ? ` (${n} unsupported part${n > 1 ? 's' : ''})` : ''}`;
+  }
   if (d.path === 'dom') return `Backend unavailable (${d.backend}); exported via page DOM (${messageCount} messages)`;
   const counts = fmtCounts(d.dom);
   return `Export failed: backend ${d.backend}; page DOM found 0 turns${counts ? ` (${counts})` : ''}`;

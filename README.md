@@ -19,7 +19,8 @@ Only the branch ending at `current_node` is exported. User and assistant message
 system/tool/hidden messages, reasoning ("thoughts"), tool calls and execution output are
 skipped, consecutive visible assistant messages are merged into one turn, images/files become
 `[image]`/`[file]` placeholders, and ChatGPT's private-use citation markers (U+E200...U+E201,
-U+E202/U+E203, and `【n†source】`) are removed. If the backend path fails, the page-DOM
+U+E202 field separators, and `【n†source】`) are removed from assistant prose only, never from
+code or user text. Unsupported content types are exported as `[unsupported content: <type>]`. If the backend path fails, the page-DOM
 extractor runs as a fallback. The popup reports which path was used, or why both failed
 (status codes and counts only, never message text).
 
@@ -98,7 +99,8 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
   `/backend-api/conversation/<id>`) that may change; ChatGPT may in future require extra headers or
   sentinel/anti-bot tokens, in which case the request fails (e.g. `conversation-http-403`) and the
   DOM fallback is used. Such headers are not imitated. Failure codes: `no-conversation-id`,
-  `session-http-<status>`, `no-token`, `conversation-http-<status>`, `bad-payload`, `empty`, `network`.
+  `session-http-<status>`, `no-token`, `conversation-http-<status>`, `bad-payload`, `empty`, `network`,
+  `session-redirect`/`conversation-redirect` (redirects are refused; a failed fetch also reports this).
 - The newer ChatGPT app shell exposes no recognizable turns to the DOM fallback (0 turns found).
 - Turn detection (DOM fallback) uses ordered fallbacks (`[data-message-author-role]`, `[data-turn]`,
   `article[data-testid^=conversation-turn]`, sr-only "You said:"/"ChatGPT said:" headings) and is
