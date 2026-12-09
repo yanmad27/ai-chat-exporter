@@ -180,7 +180,7 @@ describe('chatgpt.load', () => {
   };
   it('uses backend when it works', async () => {
     const c = await chatgpt.load(domDoc(), LOC, { fetch: mockFetch(res({ accessToken: 't' }), res(fx('branching'))) });
-    expect(c.diagnostics).toEqual({ path: 'backend', backend: 'ok', dom: null });
+    expect(c.diagnostics).toEqual({ path: 'backend', backend: 'ok', unsupported: 0, dom: null });
   });
   it('falls back to DOM and records both', async () => {
     const c = await chatgpt.load(domDoc(), LOC, { fetch: mockFetch(res({ accessToken: 't' }), res({}, 403)) });
