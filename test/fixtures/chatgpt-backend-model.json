@@ -1,0 +1,345 @@
+{
+ "title": "Model fixture",
+ "conversation_id": "conv-model-1",
+ "create_time": 1700000000.25,
+ "update_time": 1700000100,
+ "current_node": "a4",
+ "mapping": {
+  "root": {
+   "id": "root",
+   "parent": null,
+   "children": [],
+   "message": null
+  },
+  "sys": {
+   "id": "sys",
+   "parent": "root",
+   "children": [],
+   "message": {
+    "id": "sys",
+    "author": {
+     "role": "system"
+    },
+    "create_time": 1700000000.0,
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "text",
+     "parts": [
+      ""
+     ]
+    }
+   }
+  },
+  "ctx": {
+   "id": "ctx",
+   "parent": "sys",
+   "children": [],
+   "message": {
+    "id": "ctx",
+    "author": {
+     "role": "user"
+    },
+    "create_time": 1700000001.0,
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "user_editable_context",
+     "user_profile": "Synthetic profile",
+     "user_instructions": "Be terse",
+     "extra": "UNKNOWN-FIELD-SECRET"
+    }
+   }
+  },
+  "u1": {
+   "id": "u1",
+   "parent": "ctx",
+   "children": [],
+   "message": {
+    "id": "u1",
+    "author": {
+     "role": "user"
+    },
+    "create_time": 1700000010.5,
+    "recipient": "all",
+    "metadata": {
+     "attachments": [
+      {
+       "id": "file-abc123",
+       "name": "data.csv",
+       "mime_type": "text/csv",
+       "size": 2048,
+       "download_url": "https://files.example/SECRET-DL"
+      },
+      {
+       "id": "https://evil.example/x?t=1",
+       "name": 7,
+       "mime_type": null,
+       "size": "big"
+      }
+     ]
+    },
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Plot a sine wave"
+     ]
+    }
+   }
+  },
+  "th": {
+   "id": "th",
+   "parent": "u1",
+   "children": [],
+   "message": {
+    "id": "th",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000011.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "model-a"
+    },
+    "content": {
+     "content_type": "thoughts",
+     "thoughts": [
+      {
+       "summary": "Plan",
+       "content": "Use numpy"
+      },
+      {
+       "summary": null,
+       "content": "Then plot"
+      },
+      "junk"
+     ]
+    }
+   }
+  },
+  "rc": {
+   "id": "rc",
+   "parent": "th",
+   "children": [],
+   "message": {
+    "id": "rc",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000012.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "model-a"
+    },
+    "content": {
+     "content_type": "reasoning_recap",
+     "content": "Thought for 3s"
+    }
+   }
+  },
+  "tc": {
+   "id": "tc",
+   "parent": "rc",
+   "children": [],
+   "message": {
+    "id": "tc",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000013.0,
+    "recipient": "python",
+    "metadata": {
+     "model_slug": "model-a"
+    },
+    "content": {
+     "content_type": "code",
+     "language": "python",
+     "text": "import numpy"
+    },
+    "channel": "commentary"
+   }
+  },
+  "tr": {
+   "id": "tr",
+   "parent": "tc",
+   "children": [],
+   "message": {
+    "id": "tr",
+    "author": {
+     "role": "tool",
+     "name": "python"
+    },
+    "create_time": 1700000014.0,
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "execution_output",
+     "text": "ok\n"
+    }
+   }
+  },
+  "hid": {
+   "id": "hid",
+   "parent": "tr",
+   "children": [],
+   "message": {
+    "id": "hid",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000015.0,
+    "recipient": "all",
+    "metadata": {
+     "is_visually_hidden_from_conversation": true,
+     "model_slug": "model-a"
+    },
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "hidden note"
+     ]
+    }
+   }
+  },
+  "a1": {
+   "id": "a1",
+   "parent": "hid",
+   "children": [],
+   "message": {
+    "id": "a1",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000016.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "model-a"
+    },
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Here is the plot"
+     ]
+    }
+   }
+  },
+  "a2": {
+   "id": "a2",
+   "parent": "a1",
+   "children": [],
+   "message": {
+    "id": "a2",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000017.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "model-b"
+    },
+    "content": {
+     "content_type": "multimodal_text",
+     "parts": [
+      {
+       "content_type": "image_asset_pointer",
+       "asset_pointer": "file-service://file-img1",
+       "width": 640,
+       "height": "x",
+       "metadata": {
+        "mime_type": "image/png"
+       }
+      },
+      {
+       "content_type": "image_asset_pointer",
+       "asset_pointer": "https://evil.example/a?token=SECRET-URL-TOKEN",
+       "width": 1,
+       "height": 2
+      },
+      "Caption"
+     ]
+    }
+   }
+  },
+  "a3": {
+   "id": "a3",
+   "parent": "a2",
+   "children": [],
+   "message": {
+    "id": "a3",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000018.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "Bad Model!"
+    },
+    "content": {
+     "content_type": "tether_quote",
+     "url": "https://evil.example/SECRET-PAGE",
+     "text": "SECRET-QUOTE"
+    }
+   }
+  },
+  "tt": {
+   "id": "tt",
+   "parent": "a3",
+   "children": [],
+   "message": {
+    "id": "tt",
+    "author": {
+     "role": "tool",
+     "name": "web"
+    },
+    "create_time": 1700000019.0,
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "tether_quote",
+     "text": "Quoted source"
+    }
+   }
+  },
+  "tu": {
+   "id": "tu",
+   "parent": "tt",
+   "children": [],
+   "message": {
+    "id": "tu",
+    "author": {
+     "role": "tool",
+     "name": "web"
+    },
+    "create_time": 1700000020.0,
+    "recipient": "all",
+    "metadata": {},
+    "content": {
+     "content_type": "sonic_webpage",
+     "blob": "SECRET-BLOB"
+    }
+   }
+  },
+  "a4": {
+   "id": "a4",
+   "parent": "tu",
+   "children": [],
+   "message": {
+    "id": "a4",
+    "author": {
+     "role": "assistant"
+    },
+    "create_time": 1700000021.0,
+    "recipient": "all",
+    "metadata": {
+     "model_slug": "model-b"
+    },
+    "content": {
+     "content_type": "text",
+     "parts": [
+      "Final answer"
+     ]
+    }
+   }
+  }
+ }
+}

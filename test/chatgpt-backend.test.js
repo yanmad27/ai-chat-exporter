@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BackendError, describeOutcome, fromPayload, loadFromBackend, stripMarkers } from '../src/providers/chatgpt-backend.js';
+import { BackendError, describeOutcome, fromPayload, isoFromEpoch, loadFromBackend, stripMarkers } from '../src/providers/chatgpt-backend.js';
 import { chatgpt } from '../src/providers/chatgpt.js';
 
 const fx = (n) => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', `chatgpt-backend-${n}.json`), 'utf8'));
@@ -15,28 +15,26 @@ afterEach(() => vi.restoreAllMocks());
 describe('fromPayload', () => {
   it('exports only the current_node branch, in order', () => {
     const c = fromPayload(fx('branching'), OPTS);
-    expect(c.messages).toEqual([
-      { index: 0, role: 'user', content: 'Question one' },
-      { index: 1, role: 'assistant', content: 'Answer one' },
-      { index: 2, role: 'user', content: 'Question two' },
-      { index: 3, role: 'assistant', content: 'Answer two' },
+    expect(c.messages.map((m) => [m.index, m.role, m.content])).toEqual([
+      [0, 'user', 'Question one'], [1, 'assistant', 'Answer one'], [2, 'user', 'Question two'], [3, 'assistant', 'Answer two'],
     ]);
     expect(c.title).toBe('Branchy');
     expect(c.url).toBe(OPTS.url);
   });
-  it('keeps code in text verbatim, fences code type, placeholders for images', () => {
+  it('keeps code in text verbatim, fences code type, typed image parts', () => {
     const c = fromPayload(fx('content'), OPTS);
     expect(c.messages[0].content).toBe('[image]\n\nLook at this');
-    expect(JSON.stringify(c)).not.toContain('SECRET-POINTER');
+    expect(c.messages[0].parts[0]).toEqual({ type: 'image', id: 'SECRET-POINTER', mimeType: null, width: null, height: null });
     expect(c.messages[1].content).toContain('```python\nprint(1)\n\n\nprint(2)\n```\nDone');
-    expect(c.messages[1].content).toContain('\n\n```javascript\nlet a = `x`;\n```');
+    expect(c.messages.map((m) => m.content).join('\n')).toContain('```javascript\nlet a = `x`;\n```');
   });
-  it('skips hidden/system/tool/thoughts/tool-calls, merges assistants, strips markers', () => {
+  it('keeps hidden/system/tool/thoughts/tool-calls unmerged and strips markers', () => {
     const c = fromPayload(fx('skipping'), OPTS);
-    expect(c.messages).toEqual([
-      { index: 0, role: 'user', content: 'Hi' },
-      { index: 1, role: 'assistant', content: 'Part one  with source .\n\nPart two' },
-    ]);
+    expect(c.messages.map((m) => [m.role, m.type, m.hidden])).toEqual(expect.arrayContaining([
+      ['system', 'context', false], ['user', 'message', false], ['assistant', 'message', true],
+    ]));
+    const shown = c.messages.filter((m) => !m.hidden && m.type === 'message');
+    expect(shown.map((m) => m.content)).toEqual(['Hi', 'Part one  with source .', '```\nout\n```', 'Part two']);
     expect(c.title).toBe('Doc title');
   });
   it('rejects bad payloads and empty conversations', () => {
@@ -141,7 +139,7 @@ describe('review repairs', () => {
       b: msg('b', 'a', 'assistant', { content_type: 'Bad Type!' }),
     }, 'b');
     const c = fromPayload(p, OPTS);
-    expect(c.messages[1].content).toBe('[unsupported content: tether_quote]\n\n[unsupported content: unknown]');
+    expect(c.messages.slice(1).map((m) => m.content)).toEqual(['[unsupported: tether_quote]', '[unsupported: unknown]']);
     expect(c.diagnostics.unsupported).toBe(2);
     const l = await chatgpt.load(document.implementation.createHTMLDocument('t'), LOC, { fetch: mockFetch(res({ accessToken: 't' }), res(p)) });
     expect(l.diagnostics).toMatchObject({ path: 'backend', backend: 'ok', unsupported: 2 });
@@ -160,15 +158,173 @@ describe('review repairs', () => {
     const c = await chatgpt.load(document.implementation.createHTMLDocument('t'), LOC, { fetch: f });
     expect(c.diagnostics.backend).toBe('bad-payload');
   });
-  it('item6: recipient null/undefined/all displayable, other skipped', () => {
+  it('item6: recipient null/undefined/all are plain messages, other is a tool_call', () => {
     const mk = (rec) => tree({
       r: { id: 'r', parent: null, children: [], message: null },
       u: msg('u', 'r', 'user', T('q')),
       a: msg('a', 'u', 'assistant', T('shown'), rec === undefined ? {} : { recipient: rec }),
     }, 'a');
     for (const rec of [null, undefined, 'all']) expect(fromPayload(mk(rec), OPTS).messages).toHaveLength(2);
-    expect(() => fromPayload(mk('browser'), OPTS).messages.length === 1 || true).not.toThrow();
-    expect(fromPayload(mk('browser'), OPTS).messages).toHaveLength(1);
+    const call = fromPayload(mk('browser'), OPTS).messages[1];
+    expect(call).toMatchObject({ type: 'tool_call', recipient: 'browser' });
+  });
+});
+
+describe('conversation model v1', () => {
+  const c = fromPayload(fx('model'), OPTS);
+  const by = (id) => c.messages.find((m) => m.id === id);
+
+  it('conversation-level fields', () => {
+    expect(c).toMatchObject({ schemaVersion: 1, provider: 'chatgpt', source: 'backend', id: 'conv-model-1', title: 'Model fixture', url: OPTS.url, exportedAt: OPTS.exportedAt });
+    expect(c.createdAt).toBe('2023-11-14T22:13:20.250Z');
+    expect(c.updatedAt).toBe('2023-11-14T22:15:00.000Z');
+    expect(c.models).toEqual(['model-a', 'model-b']);
+    expect(c.model).toBe('model-b');
+    expect(c.messages.map((m) => m.index)).toEqual(c.messages.map((_, i) => i));
+  });
+  it('drops only messages with zero parts (empty system message)', () => {
+    expect(by('sys')).toBeUndefined();
+    expect(by('ctx')).toBeDefined();
+  });
+  it('user_editable_context -> system context message', () => {
+    expect(by('ctx')).toMatchObject({ role: 'system', type: 'context', author: { role: 'user', name: null } });
+    expect(by('ctx').parts).toEqual([{ type: 'context', name: 'user_profile', text: 'Synthetic profile' }, { type: 'context', name: 'user_instructions', text: 'Be terse' }]);
+    expect(by('ctx').content).toBe('Synthetic profile\n\nBe terse');
+  });
+  it('system text and model_editable_context become context parts', () => {
+    const t = (cur, nodes) => fromPayload({ current_node: cur, mapping: { r: { id: 'r', parent: null, message: null }, ...nodes } }, OPTS).messages;
+    const m = (id, parent, role, content) => ({ id, parent, message: { id, author: { role }, content } });
+    const out = t('b', { a: m('a', 'r', 'system', { content_type: 'text', parts: ['Be nice'] }), b: m('b', 'a', 'assistant', { content_type: 'model_editable_context', model_set_context: 'remembers' }) });
+    expect(out[0]).toMatchObject({ role: 'system', type: 'context', parts: [{ type: 'context', name: 'system', text: 'Be nice' }] });
+    expect(out[1]).toMatchObject({ role: 'system', type: 'context', parts: [{ type: 'context', name: 'model_context', text: 'remembers' }] });
+  });
+  it('attachments are type-checked; download urls never appear', () => {
+    expect(by('u1').parts).toEqual([
+      { type: 'text', text: 'Plot a sine wave' },
+      { type: 'attachment', id: 'file-abc123', name: 'data.csv', mimeType: 'text/csv', size: 2048 },
+      { type: 'attachment', id: null, name: null, mimeType: null, size: null },
+    ]);
+    expect(by('u1').content).toBe('Plot a sine wave\n\n[attachment: data.csv]\n\n[attachment: file]');
+    expect(by('u1').createdAt).toBe('2023-11-14T22:13:30.500Z');
+  });
+  it('thoughts -> reasoning parts; reasoning_recap -> reasoning_summary', () => {
+    expect(by('th')).toMatchObject({ role: 'assistant', type: 'reasoning', model: 'model-a' });
+    expect(by('th').parts).toEqual([{ type: 'reasoning', summary: 'Plan', text: 'Use numpy' }, { type: 'reasoning', summary: null, text: 'Then plot' }]);
+    expect(by('rc')).toMatchObject({ type: 'reasoning', parts: [{ type: 'reasoning_summary', text: 'Thought for 3s' }] });
+  });
+  it('tool call then tool result keep name, recipient, channel; execution_output part', () => {
+    expect(by('tc')).toMatchObject({ role: 'assistant', type: 'tool_call', recipient: 'python', channel: 'commentary', parts: [{ type: 'code', language: 'python', text: 'import numpy' }] });
+    expect(by('tr')).toMatchObject({ role: 'tool', type: 'tool_result', author: { role: 'tool', name: 'python' }, recipient: null, parts: [{ type: 'execution_output', text: 'ok\n' }] });
+    expect(by('tr').content).toBe('```\nok\n```');
+  });
+  it('hidden message is kept with hidden: true; consecutive assistants stay separate', () => {
+    expect(by('hid')).toMatchObject({ hidden: true, role: 'assistant' });
+    const ids = c.messages.map((m) => m.id);
+    expect(ids.slice(ids.indexOf('hid'), ids.indexOf('hid') + 3)).toEqual(['hid', 'a1', 'a2']);
+    expect(by('a1').hidden).toBe(false);
+  });
+  it('image metadata is allowlisted; URL-like pointers give null id', () => {
+    expect(by('a2').parts).toEqual([
+      { type: 'image', id: 'file-img1', mimeType: 'image/png', width: 640, height: null },
+      { type: 'image', id: null, mimeType: null, width: 1, height: 2 },
+      { type: 'text', text: 'Caption' },
+    ]);
+  });
+  it('per-message model: bad slug -> null; mixed models', () => {
+    expect(by('a3').model).toBeNull();
+    expect([by('a1').model, by('a2').model, by('a4').model]).toEqual(['model-a', 'model-b', 'model-b']);
+  });
+  it('tool text -> text part; unknown types are name-only; no raw data leaks', () => {
+    expect(by('tt').parts).toEqual([{ type: 'text', text: 'Quoted source' }]);
+    expect(by('a3').parts).toEqual([{ type: 'unsupported', contentType: 'tether_quote' }]);
+    expect(by('tu').parts).toEqual([{ type: 'unsupported', contentType: 'sonic_webpage' }]);
+    const json = JSON.stringify(c);
+    for (const bad of ['SECRET', 'evil.example', 'UNKNOWN-FIELD']) expect(json).not.toContain(bad);
+    expect(c.diagnostics.unsupported).toBe(2);
+  });
+  it('timestamps: non-finite or <= 0 become null', () => {
+    expect(isoFromEpoch(0)).toBeNull();
+    expect(isoFromEpoch(-5)).toBeNull();
+    expect(isoFromEpoch(NaN)).toBeNull();
+    expect(isoFromEpoch('1')).toBeNull();
+    expect(isoFromEpoch(1700000000)).toBe('2023-11-14T22:13:20.000Z');
+  });
+  it('tolerates malformed unverified fields without throwing', () => {
+    const m = (id, parent, content, extra = {}) => ({ id, parent, message: { id, author: { role: 'assistant', name: 5 }, content, ...extra } });
+    const p = { current_node: 'e', mapping: { r: { id: 'r', parent: null, message: null },
+      a: m('a', 'r', { content_type: 'thoughts', thoughts: 'nope' }), b: m('b', 'a', { content_type: 'reasoning_recap', content: 4 }),
+      c: m('c', 'b', { content_type: 'text', parts: [null, 3, { content_type: 7 }] }, { metadata: { attachments: 'x', model_slug: 9 }, recipient: 4, channel: {} }),
+      d: m('d', 'c', null), e: m('e', 'd', { content_type: 'text', parts: ['ok'] }) } };
+    const out = fromPayload(p, OPTS).messages;
+    expect(out.map((x) => x.content)).toEqual(['[unsupported: unknown]', 'ok']);
+    expect(out[0]).toMatchObject({ author: { role: 'assistant', name: null }, recipient: null, channel: null, model: null });
+  });
+});
+
+describe('model v1 hardening', () => {
+  const P = (cur, list) => ({ current_node: cur, mapping: Object.fromEntries([['r', { id: 'r', parent: null, message: null }], ...list.map((n) => [n.id, n])]) });
+  const M = (id, parent, role, content, extra = {}) => ({ id, parent, message: { id, author: { role, ...(extra.name ? { name: extra.name } : {}) }, content, ...extra.msg, metadata: extra.meta || {} } });
+  const T = (t) => ({ content_type: 'text', parts: [t] });
+  const one = (node) => fromPayload(P('a', [node]), OPTS).messages[0];
+
+  it('invalid or empty recipient is not a tool_call (repair 1)', () => {
+    for (const rec of ['bad recipient!', '', 'x'.repeat(65), 5]) {
+      expect(one(M('a', 'r', 'assistant', T('hi'), { msg: { recipient: rec } }))).toMatchObject({ type: 'message', recipient: null });
+    }
+    expect(one(M('a', 'r', 'assistant', T('hi'), { msg: { recipient: 'browser' } }))).toMatchObject({ type: 'tool_call', recipient: 'browser' });
+  });
+  it('image pointer scheme allowlist (repair 2)', () => {
+    const id = (ptr) => one(M('a', 'r', 'assistant', { content_type: 'multimodal_text', parts: [{ content_type: 'image_asset_pointer', asset_pointer: ptr }] })).parts[0].id;
+    expect(id('file-service://file-ok1')).toBe('file-ok1');
+    expect(id('sediment://file_ok2')).toBe('file_ok2');
+    for (const bad of ['SECRET-POINTER', 'file-service://a/b', 'ftp://host/file-x', '//host/file-x', 'host.example/file-x', 'https://evil.example/f', '/etc/passwd', 'file-service://']) expect(id(bad)).toBeNull();
+    const att = (v) => one(M('a', 'r', 'user', T('x'), { meta: { attachments: [{ id: v }] } })).parts[1].id;
+    expect([att('file-abc'), att('sediment://f1'), att('ftp://h/f'), att('//h/f')]).toEqual(['file-abc', 'f1', null, null]);
+  });
+  it('mimeType and attachment name sanitizing (repair 3)', () => {
+    const m = one(M('a', 'r', 'user', T('x'), { meta: { attachments: [
+      { name: `  a\nb\u0007c\u007Fd\u0085e${'z'.repeat(300)}`, mime_type: 'text/csv' },
+      { name: '\n\t ', mime_type: 'bad mime' },
+      { name: 'ok', mime_type: 'a/b\nc' },
+    ] } }));
+    expect(m.parts[1].name).toBe(`abcde${'z'.repeat(250)}`);
+    expect(m.parts[1].name).toHaveLength(255);
+    expect(m.parts[1].mimeType).toBe('text/csv');
+    expect(m.parts[2]).toMatchObject({ name: null, mimeType: null });
+    expect(m.parts[3].mimeType).toBeNull();
+    const img = one(M('a', 'r', 'assistant', { content_type: 'multimodal_text', parts: [{ content_type: 'image_asset_pointer', asset_pointer: 'sediment://i1', metadata: { mime_type: 'javascript:alert(1)' } }] }));
+    expect(img.parts[0].mimeType).toBeNull();
+  });
+  it('unknown tool content type is name-only; planted text never leaks (repair 4)', () => {
+    const c = fromPayload(P('a', [M('a', 'r', 'tool', { content_type: 'sonic_webpage', text: 'PLANTED-SECRET-TEXT', url: 'https://evil.example/p' }, { name: 'web' })]), OPTS);
+    expect(c.messages[0].parts).toEqual([{ type: 'unsupported', contentType: 'sonic_webpage' }]);
+    expect(JSON.stringify(c)).not.toContain('PLANTED');
+    const known = one(M('a', 'r', 'tool', { content_type: 'tether_browsing_display', text: 'page text' }, { name: 'web' }));
+    expect(known.parts).toEqual([{ type: 'text', text: 'page text' }]);
+  });
+  it('hidden fails closed (repair 5)', () => {
+    for (const v of [true, 1, 'true', 'yes']) expect(one(M('a', 'r', 'assistant', T('h'), { meta: { is_visually_hidden_from_conversation: v } })).hidden).toBe(true);
+    for (const v of [false, 0, '', null, undefined]) expect(one(M('a', 'r', 'assistant', T('h'), { meta: { is_visually_hidden_from_conversation: v } })).hidden).toBe(false);
+  });
+  it('prototype-name ids are rejected, not walked (repair 6a)', () => {
+    for (const bad of ['__proto__', 'constructor']) {
+      expect(() => fromPayload(P(bad, [M('a', 'r', 'user', T('x'))]), OPTS)).toThrow(expect.objectContaining({ code: 'bad-payload' }));
+      expect(() => fromPayload(P('a', [M('a', bad, 'user', T('x'))]), OPTS)).toThrow(expect.objectContaining({ code: 'bad-payload' }));
+    }
+  });
+  it('non-string current_node or parent gives bad-payload, never a TypeError', () => {
+    const bad = [{ toString: null }, [], ['a'], 5, true];
+    for (const v of bad) {
+      expect(() => fromPayload(P(v, [M('a', 'r', 'user', T('x'))]), OPTS)).toThrow(expect.objectContaining({ code: 'bad-payload' }));
+      expect(() => fromPayload(P('a', [M('a', v, 'user', T('x'))]), OPTS)).toThrow(expect.objectContaining({ code: 'bad-payload' }));
+    }
+  });
+  it('extreme finite timestamps never throw (repair 6f)', () => {
+    for (const v of [1e20, 1e300, Number.MAX_VALUE, 8.64e15, 253402300800]) {
+      const r = isoFromEpoch(v);
+      expect(r === null || !Number.isNaN(Date.parse(r))).toBe(true);
+    }
+    expect(one(M('a', 'r', 'user', T('x'), { msg: { create_time: 1e20 } })).createdAt).toBeNull();
   });
 });
 

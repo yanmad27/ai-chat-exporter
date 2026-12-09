@@ -15,6 +15,17 @@ const LOCAL = new Date(2026, 11, 9, 23, 30).toISOString();
 const URL_OK = 'https://chatgpt.com/c/abc-123';
 const extract = () => chatgpt.extract(load('chatgpt-conversation.html'), { href: URL_OK });
 
+describe('DOM fallback model shape', () => {
+  it('is source dom with reduced fidelity fields', () => {
+    const c = extract();
+    expect(c).toMatchObject({ schemaVersion: 1, provider: 'chatgpt', source: 'dom', id: expect.any(String), model: null, models: [], createdAt: null, updatedAt: null });
+    expect(c.messages[0]).toEqual({
+      index: 0, id: null, role: 'user', type: 'message', author: { role: 'user', name: null }, recipient: null, channel: null,
+      hidden: false, createdAt: null, model: null, parts: [{ type: 'text', text: c.messages[0].content }], content: c.messages[0].content,
+    });
+  });
+});
+
 describe('chatgpt extraction', () => {
   it('keeps order, roles, skips system, indexes sequentially', () => {
     const c = extract();

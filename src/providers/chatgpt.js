@@ -1,5 +1,5 @@
 import { htmlToMarkdown } from '../core/html-to-markdown.js';
-import { BackendError, ORIGINS, createBackendSession, loadFromBackend } from './chatgpt-backend.js';
+import { BackendError, ORIGINS, conversationId, createBackendSession, loadFromBackend } from './chatgpt-backend.js';
 
 // All ChatGPT-specific selectors live here so they are easy to update.
 const SELECTORS = {
@@ -144,6 +144,10 @@ function titleFrom(document) {
   return !t || /^ChatGPT$/i.test(t) ? 'ChatGPT conversation' : t;
 }
 
+function domId(href) {
+  try { return conversationId(new URL(href).pathname); } catch { return null; }
+}
+
 /** @type {import('../core/registry.js').Provider} */
 export const chatgpt = {
   id: 'chatgpt',
@@ -166,12 +170,24 @@ export const chatgpt = {
       const role = roleOf(box);
       if (!ROLES.has(role)) continue;
       const content = messageContent(box, role);
-      if (content) messages.push({ index: messages.length, role, content });
+      if (content) {
+        messages.push({
+          index: messages.length, id: null, role, type: 'message', author: { role, name: null }, recipient: null, channel: null,
+          hidden: false, createdAt: null, model: null, parts: [{ type: 'text', text: content }], content,
+        });
+      }
     }
     return {
+      schemaVersion: 1,
       provider: 'chatgpt',
+      source: 'dom',
+      id: domId(location.href),
       title: titleFrom(document),
       url: location.href,
+      model: null,
+      models: [],
+      createdAt: null,
+      updatedAt: null,
       exportedAt: new Date().toISOString(),
       messages,
       diagnostics: { counts },
