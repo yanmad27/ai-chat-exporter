@@ -1,6 +1,19 @@
 # Store screenshots
 
-Chrome Web Store needs at least one screenshot, up to five. Do not commit image files to the repo.
+Chrome Web Store needs at least one screenshot, up to five.
+
+## Ready-made assets (upload as-is)
+Committed, correctly sized, no alpha channel:
+- `docs/store/screenshots/01-export-light.png` — supported state with the conversation title
+- `docs/store/screenshots/02-success-light.png` — "Exported 6 messages as Markdown"
+- `docs/store/screenshots/03-export-dark.png` — success state, dark theme
+- `docs/store/screenshots/04-unsupported-light.png` — empty state on a non-chat page
+- `docs/store/screenshots/05-markdown-output.png` — exported Markdown in a plain editor panel
+- `docs/store/promo-440x280.png` — small promo tile
+
+They show the real built popup (with a mocked `chrome` API) over a generic, synthesized chat UI with harmless demo text. Regenerate with `node tools/store-assets/render.mjs` (needs `npm run build` prerequisites and a local Chromium; macOS `sips` is used to drop alpha).
+
+The sections below are the alternative: capturing screenshots manually from the real extension.
 
 ## Sizes
 - Screenshots: **1280×800** (preferred) or **640×400**, JPEG or 24-bit PNG (no alpha).
@@ -37,7 +50,7 @@ Use the reply as-is. Nothing in it is personal.
 4. Check dimensions, remove alpha if your tool adds it, and review each image for personal data before uploading.
 
 ## Reference previews
-`node tools/popup-preview/render.mjs [outDir]` renders every popup state (light and dark) with a mocked `chrome` API into a temporary folder, using a locally installed Chromium. Use them to see what each state should look like, but **store screenshots must come from the real extension** with a synthesized conversation, not from these mocks.
+`node tools/popup-preview/render.mjs [outDir]` renders every popup state (light and dark) with a mocked `chrome` API into a temporary folder, using a locally installed Chromium. Use them to see what each state should look like, and use `tools/store-assets/render.mjs` for the store images.
 
 ## Promo tile (optional, 440×280)
-Plain background with the icon and the text "AI Chat Exporter". Avoid third-party logos.
+Committed as `docs/store/promo-440x280.png`. Plain background with the icon and the text "AI Chat Exporter". Avoid third-party logos.

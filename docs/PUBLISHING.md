@@ -16,7 +16,7 @@ Listing text, permission justifications, and privacy answers: [`store/listing.md
    ```
    This builds `dist/` and writes `release/ai-chat-exporter-<version>.zip` with `manifest.json` at its root. A release zip is also attached to each GitHub release once automation is running.
 4. In the Developer Dashboard click **Add new item** and upload the zip.
-5. **Store listing** tab: fill in from `docs/store/listing.md` (description, category, language), upload screenshots (see `docs/store/screenshots.md`) and the 128×128 icon.
+5. **Store listing** tab: fill in from `docs/store/listing.md` (description, category, language), upload `docs/store/screenshots/*.png` and the small promo tile `docs/store/promo-440x280.png` (see `docs/store/screenshots.md`) and the 128×128 icon.
 6. **Privacy** tab: enter the single purpose, each permission justification, the data-use answers and certifications, and the privacy policy URL `https://github.com/yanmad27/ai-chat-exporter/blob/main/PRIVACY.md` (all from `listing.md`).
 7. Choose distribution (public/unlisted) and **Submit for review**.
 8. Note the two IDs:
