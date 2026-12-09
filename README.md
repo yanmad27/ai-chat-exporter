@@ -68,12 +68,26 @@ test/                      vitest + jsdom; synthesized fixtures in test/fixtures
 
 ## Known limitations
 
-- Selectors (`data-message-author-role`, `.markdown`, `.whitespace-pre-wrap`) are based on
-  known ChatGPT markup and **have not been verified against live chatgpt.com**; they may
-  break when ChatGPT changes its markup. Update them in `src/providers/chatgpt.js`.
+- Turn detection uses ordered fallbacks (`[data-message-author-role]`, `[data-turn]`,
+  `article[data-testid^=conversation-turn]`, sr-only "You said:"/"ChatGPT said:" headings) and is
+  **not verified against live chatgpt.com**; it may break when ChatGPT changes its markup.
+  Update `STRATEGIES` in `src/providers/chatgpt.js` (see "Updating selectors").
 - If ChatGPT lazy-renders/virtualizes turns of very long conversations, only rendered turns are exported.
 - Images, attachments, canvas, citations widgets and tool/system messages are not exported.
 - Single conversation only. No toolbar icon is bundled (Chrome shows a default).
+
+## Updating selectors
+
+If export says `No messages found (roleAttrs: 0, dataTurn: 0, …)`, the counts show which strategies
+matched nothing. To report the real structure without leaking your chat:
+
+1. Open the conversation on chatgpt.com, open DevTools → Console.
+2. Paste the entire contents of `tools/dom-probe.js` and press Enter.
+3. Copy the printed skeleton into an issue.
+
+The probe prints tag names, class tokens, `role`, child counts, `data-*` attribute *names*, and values
+only for `data-testid`, `data-turn`, `data-message-author-role` (`data-message-id` is replaced by
+`<id>`), plus the URL path with IDs masked. It prints no message text. Review it before sharing.
 
 ## License
 

@@ -184,3 +184,54 @@ describe('transcript structure robustness', () => {
     expect(sanitizeContent('```\n## User\n```')).toBe('```\n## User\n```');
   });
 });
+
+describe('chatgpt live-structure hardening (project conversation)', () => {
+  const PURL = 'https://chatgpt.com/g/g-p-0001-demo/c/6789-abc';
+  const run = () => chatgpt.extract(load('chatgpt-project-live.html'), { href: PURL });
+  it('matches project-scoped URLs, rejects non-conversation pages', () => {
+    for (const u of [PURL, 'https://chatgpt.com/project/p-1/c/abc', 'https://chatgpt.com/c/abc-123']) expect(findProvider(u)).toBe(chatgpt);
+    for (const u of ['https://chatgpt.com/', 'https://chatgpt.com/g/g-p-0001-demo/project', 'https://chatgpt.com/c/', 'https://example.com/c/abc']) expect(findProvider(u)).toBeNull();
+  });
+  it('extracts turns without role attrs or .markdown', () => {
+    const c = run();
+    expect(c.messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(c.diagnostics.strategy).toBe('dataTurn');
+    expect(c.messages[0].content).toBe('Give me a launch plan.\nKeep it short.');
+    const t = c.messages[1].content;
+    expect(t).toContain('## Launch plan');
+    expect(t).toContain('- Write docs\n- Ship build\n- Announce');
+    expect(t).toContain('1. Freeze scope\n2. Tag release');
+    for (const junk of ['ChatGPT said', 'You said', 'Good response', 'Share', 'Copy', 'draft', 'Inject']) {
+      expect(c.messages.map((m) => m.content).join('\n')).not.toContain(junk);
+    }
+  });
+  it('falls back to sr-only headings and turn articles', () => {
+    document.body.innerHTML = '<div><article><h5 class="sr-only">You said:</h5><div>Hi there</div></article><article><h6 class="sr-only">ChatGPT said:</h6><p>Hello!</p></article></div>';
+    const c = chatgpt.extract(document, { href: PURL });
+    expect(c.diagnostics.strategy).toBe('srHeadings');
+    expect(c.messages.map((m) => [m.role, m.content])).toEqual([['user', 'Hi there'], ['assistant', 'Hello!']]);
+    document.body.innerHTML = '<article data-testid="conversation-turn-1"><div data-message-author-role="user">A</div></article>';
+    expect(chatgpt.extract(document, { href: PURL }).diagnostics.strategy).toBe('roleAttrs');
+  });
+  it('reports counts without text when nothing is found', () => {
+    document.body.innerHTML = '<main><p>secret words</p></main>';
+    const c = chatgpt.extract(document, { href: PURL });
+    expect(c.messages).toEqual([]);
+    expect(c.diagnostics.counts).toEqual({ roleAttrs: 0, dataTurn: 0, turnArticles: 0, srHeadings: 0 });
+    expect(JSON.stringify(c.diagnostics)).not.toContain('secret');
+  });
+});
+
+describe('dom probe', () => {
+  it('prints structure but no message text', async () => {
+    const doc = load('chatgpt-project-live.html');
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'dom-probe.js'), 'utf8');
+    let out = '';
+    new Function('document', 'location', 'console', src)(doc, { pathname: '/g/g-p-0001-demo/c/6789-abc' }, { log: (t) => { out = t; } });
+    expect(out).toContain('data-turn=assistant');
+    expect(out).toContain('path: /g/g-p-:id/c/:id');
+    for (const s of ['launch plan', 'Launch plan', 'Write docs', 'Ship build', 'Freeze scope', 'keep it short', 'Keep it short', 'You said', 'ChatGPT said', 'draft', 'Announce', 'Good response']) {
+      expect(out).not.toContain(s);
+    }
+  });
+});
