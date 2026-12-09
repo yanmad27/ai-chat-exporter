@@ -1,5 +1,33 @@
 # Publishing guide (first time)
 
+## Quick checklist
+
+What you do with your own accounts. Depth for each step is in Parts 1–4 below.
+
+0. ✅ **Done:** Chrome Web Store developer account registered and fee paid.
+1. **First upload.** Open https://chrome.google.com/webstore/devconsole → **Add new item** → upload `ai-chat-exporter-0.2.0.zip`, downloaded from https://github.com/yanmad27/ai-chat-exporter/releases/download/ai-chat-exporter-v0.2.0/ai-chat-exporter-0.2.0.zip
+2. **Store listing tab.** From [`store/listing.md`](store/listing.md) paste the **Short description** and **Long description** and pick the **Category** (Productivity); language English. Upload `docs/store/screenshots/01…05` (`01-export-light.png` … `05-markdown-output.png`) and `docs/store/promo-440x280.png`. Store icon: `assets/icons/icon-128.png`.
+3. **Privacy tab.** From `listing.md` paste **Single purpose**, each entry under **Permission justifications** (activeTab, scripting, Host / remote access), and answer remote code **No** (the **Remote code** entry). Under **Privacy practices tab**, tick Website content, Personal communications and Authentication information, plus the three certifications. Privacy policy URL: `https://github.com/yanmad27/ai-chat-exporter/blob/main/PRIVACY.md`
+4. **Submit for review.** Then note the **Extension ID** (32 characters, in the item's URL on the dashboard) and the **Publisher ID** (dashboard → **Publisher → Settings**).
+5. **Google Cloud OAuth** (details: Part 2):
+   1. Enable the API: https://console.cloud.google.com/apis/library/chromewebstore.googleapis.com
+   2. OAuth consent screen: https://console.cloud.google.com/auth/overview (older UI: https://console.cloud.google.com/apis/credentials/consent). Choose **External**, fill app name and emails, then click **Publish app**: in Testing mode refresh tokens expire after 7 days.
+   3. Create a client: https://console.cloud.google.com/apis/credentials → **Create credentials → OAuth client ID → Web application**, authorized redirect URI `https://developers.google.com/oauthplayground`.
+   4. Refresh token at https://developers.google.com/oauthplayground: gear → **Use your own OAuth credentials** (client ID and secret) → scope `https://www.googleapis.com/auth/chromewebstore` → **Authorize APIs** → **Exchange authorization code for tokens** → copy the refresh token.
+6. **Add 5 repository secrets** at https://github.com/yanmad27/ai-chat-exporter/settings/secrets/actions (**New repository secret**):
+
+   | Secret | Source |
+   |---|---|
+   | `CWS_PUBLISHER_ID` | Step 4, dashboard → Publisher → Settings |
+   | `CWS_EXTENSION_ID` | Step 4, item URL / item page |
+   | `CWS_CLIENT_ID` | Step 5.3, OAuth client |
+   | `CWS_CLIENT_SECRET` | Step 5.3, OAuth client |
+   | `CWS_REFRESH_TOKEN` | Step 5.4, OAuth Playground |
+
+After that, every merged release PR uploads and submits to the store automatically.
+
+The "Allow GitHub Actions to create and approve pull requests" repository setting is already enabled; nothing to do.
+
 The Chrome Web Store API cannot create a new item, so the **first** upload is manual. After that, releases are automated. Official reference: https://developer.chrome.com/docs/webstore/using-api (API v2).
 
 Listing text, permission justifications, and privacy answers: [`store/listing.md`](store/listing.md). Screenshots: [`store/screenshots.md`](store/screenshots.md). Privacy policy: [`../PRIVACY.md`](../PRIVACY.md).
@@ -44,7 +72,7 @@ Listing text, permission justifications, and privacy answers: [`store/listing.md
    - `CWS_CLIENT_ID`
    - `CWS_CLIENT_SECRET`
    - `CWS_REFRESH_TOKEN`
-2. Repo → **Settings → Actions → General → Workflow permissions** → tick **Allow GitHub Actions to create and approve pull requests** and save. release-please needs this to open release PRs with `GITHUB_TOKEN`. (You change this; automation does not.)
+2. Repo → **Settings → Actions → General → Workflow permissions** → **Allow GitHub Actions to create and approve pull requests** (already enabled; release-please needs it to open release PRs with `GITHUB_TOKEN`).
 
 Note: PRs opened with `GITHUB_TOKEN` do not trigger other pull-request workflows. This is fine today because no checks are required. If you later add required status checks, switch release-please to a personal access token or GitHub App token.
 
